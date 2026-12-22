@@ -1194,7 +1194,8 @@ function finishRewind(){
  tone(392,392,1.6,.04);tone(494,490,1.7,.03,.24);tone(587,587,2,.035,.52)
 }
 function live(dt){
- g.life+=dt;g.clock+=dt*CLOCK_RATE;
+ // The train screen holds the clock: its 25 seconds cost nothing, a missed train costs 3 minutes.
+ g.life+=dt;if(act?.id!=='train')g.clock+=dt*CLOCK_RATE;
  if(L.checkTrain(g.run,g.clock)){g.clock=L.TRAIN;finish('train');return}
  const papa=g.life<g.papaUntil;
  if(g.battery>0){

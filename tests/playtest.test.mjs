@@ -13,6 +13,7 @@ test('train: one ticket per run, 25 seconds, 3 minutes per miss, no interruption
  assert.match(t,/g\.ticket\|\|=/,'the ticket is made once and reused');
  assert.match(t,/rush\(25,/);assert.match(t,/g\.clock\+=3;/);assert.doesNotMatch(t,/g\.clock\+=10/);
  assert.match(t,/T\.gotPf&&n===T\.pf\?' class="chosen"'/,'the right platform stays marked on a retry');
+ assert.match(game,/if\(act\?\.id!=='train'\)g\.clock\+=dt\*CLOCK_RATE/,'the clock waits on the train screen');
  for(const f of ['think','phoneCall','askLocation'])assert.match(fn(f),/act\?\.id==='train'/,f+' waits while the train screen is open');
 });
 
