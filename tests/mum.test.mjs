@@ -28,7 +28,7 @@ test('rejects invalid calls and handles missing credentials without sending data
  assert.equal((await request({view},{method:'GET'})).status,405);
  assert.equal((await request({view},{headers:{}})).status,415);
  assert.equal((await request({view},{headers:{'content-type':'application/json','sec-fetch-site':'cross-site'}})).status,403);
- assert.equal((await request({view},{headers:{'content-type':'application/json','content-length':'17000'}})).status,413);
+ assert.equal((await request({view},{headers:{'content-type':'application/json','content-length':'33000'}})).status,413);
 });
 test('Hopscotch gets only Mum\'s view, and unknown ids and values never reach the game',async t=>{
  hopscotch();process.env.GEMINI_API_KEY='example-direct';
