@@ -302,6 +302,7 @@ function logDay(){
  if(!g)return;
  journal.innerHTML='<div class="plan">'+goals().map(x=>'<button class="quest '+(x.done?'done':x.locked?'locked':g.aim===x.place?'current':'')+'" data-go="'+x.place+'"><i>'+icon(x.done?'check':x.locked?'lock':x.id==='gift'?'gift':x.id==='train'?'train':'secret')+'</i><span><b>'+x.title+'</b><small>'+esc(x.detail)+'</small></span></button>').join('')+'</div>';
  if(g.tab==='notes')notebook();
+ renderCards();
  const seen=g.run.clues.filter(c=>c.visible).length;
  $('seen').innerHTML=icon('eye')+'<span>Ma can see <b>'+seen+'</b> clue'+(seen===1?'':'s')+'</span>';
 }
@@ -437,7 +438,7 @@ function reply(text){
  bump(-(g.unread?relief:relief/3));
  g.unread=0;g.goodUntil=g.life+6;g.reached=true;person(content,true);tone(510,820,.16);usePower(1);
  if(mode==='intro'){g.exitTime=g.intro+.35;logDay();g.firstReply=content}
- else think('reply');
+ else{g.pendingReply=true;think('reply')}
 }
 function note(t,kind){
  const draft={time:fmt(g.clock),kind,text:t,unread:g.unread,worry:Math.round(g.run.worry),last:g.messages.filter(m=>m.me).at(-1)?.text||'',lastTime:g.messages.filter(m=>m.me).at(-1)?.time||'',lastFrom:g.messages.filter(m=>!m.me).at(-1)?.text||'',at:g.life};
@@ -458,7 +459,8 @@ async function think(event){
  if(!g||mode!=='city')return;
  if(g.thinking||g.life<g.papaUntil){if(g.life>=g.papaUntil)g.again=g.again||event;return}
  // An unanswered message from her always makes this a reply, so its claims are read.
- event=g.messages.at(-1)?.me?'reply':event==='reply'?'idle':event;
+ event=g.pendingReply?'reply':event==='reply'?'idle':event;
+ if(event==='reply')g.pendingReply=false;
  const owner=g;g.thinking=true;g.lastThink=g.life;g.nextThink=g.life+24+Math.random()*6;thread();
  const view=L.mumView(g.run,{event,clock:g.clock,chat:g.messages,memory:g.memory||''}),started=performance.now();
  let out=null,source='local';
@@ -520,9 +522,11 @@ function applyMum(out,view){
  logDay();dock()
 }
 // Ma's secret wish. Three indirect hints arrive inside her nagging over the day.
-function giveHint(){
+const NAGS=['Drink warm water, beta, your throat.','Keep your bag in front in the crowds.','Cover your head, this sun is no joke.','Eat something proper, not just chips.','Do not talk to strangers in autos.'];
+function giveHint(forced){
  const r=g.run,next=L.HINTS[r.gift].find(h=>!r.hintsGiven.includes(h));
- if(!next)return;r.hintsGiven.push(next);person(next);g.nextHint=g.life+55
+ if(!next)return false;r.hintsGiven.push(next);
+ person((forced?'Me? Nothing, beta. Okay fine. ':NAGS[r.hintsGiven.length%NAGS.length]+' Also, ')+next);g.nextHint=g.life+55;return true
 }
 function aiStatus(){
  if(location.protocol==='file:')return 'Offline story · Local Mum';
@@ -533,17 +537,27 @@ function begin(kind){
  kind=kind||g?.run?.mode||'daily';
  audio();paused=false;act=null;mode='intro';page('play');$('paused').hidden=true;$('activity').hidden=true;$('call').hidden=true;$('toast').textContent='';
  const run=L.newRun(kind==='daily'?L.istDate():L.freeSeed(),kind);
- g={run,deck:L.shuffle(['scooter','charge'],Math.random),until:strideUntilNext(),rest:0,intro:0,life:0,clock:L.START,cash:300,battery:48,reached:false,exitTime:Infinity,since:0,unread:0,lastReply:-20,online:true,calls:0,fails:0,ai:false,thinking:false,again:null,lastThink:-99,nextThink:Infinity,lastMajor:-99,papaUntil:-1,nextHint:70,mood:'calm',moodUntil:0,memory:'',lieText:'',silence:0,silentUntil:-1,
+ $('modeTag').textContent=kind==='daily'?'Daily Case · '+run.seed:'Free Play';
+ g={run,deck:L.shuffle(['scooter','charge'],Math.random),until:strideUntilNext(),rest:0,intro:0,life:0,clock:L.START,cash:300,battery:48,reached:false,exitTime:Infinity,since:0,unread:0,lastReply:-20,online:true,calls:0,fails:0,ai:false,thinking:false,again:null,lastThink:-99,nextThink:Infinity,lastMajor:-99,papaUntil:-1,nextHint:70,mood:'calm',moodUntil:0,memory:store.get('lie')||'',lieText:'',silence:0,silentUntil:-1,
  x:269,y:917,dir:'down',stride:0,path:[],walk:false,ride:false,aim:'station',guide:[],clicks:[],draft:'',messages:[],memories:[],done:new Set(),gift:'',saver:false,tab:'chat',goodUntil:-1,arrived:false,friend:null,call:null,shared:null,ate:false};
  logDay();openTab('chat');resize();beat=0;last=performance.now();
  tone(374,360,1.3,.045);tone(458,448,1.28,.035);
  for(let i=0;i<12;i++)tone(85,42,.22,.092-i*.005,i*.22,'triangle');
 }
-$('start').onclick=()=>begin('daily');
+$('start').onclick=()=>begin('daily');$('free').onclick=()=>begin('free');
+// Small saved records: best score, daily streak, and the one lie Ma remembers.
+const store={get(k){try{return JSON.parse(localStorage.getItem('lastseen.'+k))}catch{return null}},set(k,v){try{localStorage.setItem('lastseen.'+k,JSON.stringify(v))}catch{}}};
+function homeRecords(){
+ const best=store.get('best')||0,st=store.get('streak'),today=L.istDate(),alive=st&&(st.date===today||st.date===L.dayBefore(today))?st.count:0;
+ $('dailyTag').textContent='Daily Case · '+today;
+ $('records').innerHTML=best||alive?'<span>Best score <b>'+best+'</b></span><span>Daily streak <b>'+alive+'</b></span>':'<span>Same case for everyone today. Or try a random day.</span>'
+}
+homeRecords();
 function leaveStation(){
  mode='city';aim(nextGoal());logDay();g.nextThink=g.life+8;g.lastGuide=null;
  note('I nearly got on that train with you. Did you see me wave?','maze');
  mission();toast('Your secret plan is on the left. Walk with WASD or tap a place.');
+ if(g.memory)later(()=>{if(!g.messages.some(m=>!m.me&&m.text.startsWith('Last time')))person('Last time you told me “'+g.memory+'”. I remember everything, beta.')},9000);
 }
 function pause(){
  if(!['city','intro'].includes(mode))return;
@@ -716,9 +730,76 @@ function shareLocation(){
  person('📍 Live location shared',true);bump(-20);g.unread=0;usePower(1);
  later(()=>leave({source:'Live location',text:'Your live location shows you '+(close?'near '+p.name:'on a Jaipur street')+'.',supports:close?L.whereSupports(p.id):[]}),900)
 }
+// Power cards. Papa quiets Ma for 20 seconds, Reverse dodges her and pulls a gift hint, Truth Bomb confesses one box.
+const cardHelp={papa:'Ma goes quiet for 20 s',reverse:'Dodge her, get a gift hint',truth:'Confess one box, worry to 10'};
+function renderCards(){
+ const r=g.run;
+ $('cards').innerHTML=Object.entries(L.CARDS).map(([k,n])=>'<button class="pcard '+k+'" data-action="card" data-v="'+k+'"'+(r.cards[k]?'':' disabled')+'><b>'+n+'</b><small>'+cardHelp[k]+'</small><em>×'+r.cards[k]+'</em></button>').join('')
+}
+function playCard(k){
+ const r=g.run;if(!r.cards[k]||r.over)return;
+ if(k==='truth')return confessCard();
+ if(!L.useCard(r,k))return;
+ if(g.call&&g.call.kind!=='urgent')hideCall();g.wantPhoto=0;
+ if(k==='papa'){g.papaUntil=g.life+20;person('(Papa) Let her enjoy, ji. Come, temple first. Your phone stays in my pocket for a bit.');g.unread=0;toast('Papa card: Ma is busy for 20 seconds.')}
+ if(k==='reverse'){person('Ma, first you tell me. What do YOU want from Jaipur?',true);g.unread=0;bump(-6);later(()=>{if(!giveHint(true))person('I told you already, beta! Think a little.')},1400);toast('Reverse card: question dodged.')}
+ tone(520,780,.25,.05);renderCards();dock()
+}
+function confessText(key){const [s,k]=key.split('.'),v=L.label(g.run.truth[s][k]);return k==='who'?'I was with '+v+' today.':k==='where'?L.SECRETS[s].short+'? That was at '+v+'.':'The truth about '+L.SECRETS[s].short.toLowerCase()+': '+v+'.'}
+function confessCard(){
+ if(act||g.ride){toast('Finish what you are doing first.');return}
+ const r=g.run,open=Object.keys(r.boxes).filter(k=>r.boxes[k].state!=='locked');
+ const locked=s=>L.SLOTS.filter(k=>r.boxes[s+'.'+k].state==='locked').length,safe=open.filter(k=>locked(k.split('.')[0])<2);
+ const ranked=(safe.length?safe:open).sort((a,b)=>(r.boxes[b].state==='suspected')-(r.boxes[a].state==='suspected')||(r.boxes[b].confidence||0)-(r.boxes[a].confidence||0));
+ const pool=[];for(const k of ranked)if(!pool.some(x=>x.split('.')[0]===k.split('.')[0]))pool.push(k);for(const k of ranked)if(pool.length<3&&!pool.includes(k))pool.push(k);pool.length=Math.min(pool.length,3);
+ if(!pool.length){toast('Nothing left to confess.');return}
+ card('confess','Truth Bomb','<p>Tell Ma one true thing. That box locks, worry drops to 10, and she forgets one other clue.</p>'+pool.map(k=>wide('confess','“'+esc(confessText(k))+'”',k)).join(''),'Power card')
+}
+function confess(key){
+ const text=confessText(key),res=L.truthBomb(g.run,key);closeCard();if(!res)return;
+ if(g.call)hideCall();
+ person('Okay Ma, truth: '+text,true);g.unread=0;g.nbNew=true;
+ later(()=>person('Hmm. Thank you for telling me, beta. I feel lighter. Now come home safe.'),1300);
+ toast('Box locked. Worry back to 10.'+(res.removed?' Ma forgot clue '+res.removed+'.':''));
+ happy();logDay();dock();if(g.run.over)finish(g.run.over)
+}
+// Two random surprises a run, each a quick choice with a real cost either way.
+const SURPRISE_AT=[700,935];
+function surprise(id){
+ g.surprised=(g.surprised||0)+1;
+ if(id==='location')return askLocation();
+ const p=closest(g,Object.values(stops)),place=dist(g,p)<120?p:null,f=L.FRIENDS[g.run.truth.meet.who];
+ const S={
+  aunty:{title:'Sharma Aunty spotted you!',text:'Ma\'s kitty party friend is waving at you'+(place?' near '+place.name:'')+'.',opts:[['wave','Namaste, Aunty! She will tell Ma where you are, but says you look happy.'],['hide','Duck behind a fruit cart. Lose 15 minutes.']],late:'wave'},
+  tagged:{title:f+' tagged you in a story',text:'"Guess who is in Jaipur!" Ma follows '+f+'\'s cousin.',opts:[['delete','Beg '+f+' to delete it. Costs a ₹60 treat and 6 minutes.'],['keep','Let it be. Free, but Ma may see who you are with.']],late:'keep'},
+  cow:{title:'A cow has your bag!',text:'She is chewing the strap and will not let go.',opts:[['tug','Tug it back. Your phone might fall out.'],['banana','Buy her a banana. ₹20 and 8 minutes.']],late:'tug'}
+ }[id];
+ card('surprise',S.title,'<p>'+S.text+'</p>'+S.opts.map(([k,t])=>wide('surprise',t,k)).join(''),'Surprise');
+ Object.assign(act,{kind:id,place:place?.id});
+ rush(7,'Surprise &nbsp; / &nbsp; choose fast',()=>resolveSurprise(S.late));
+ tone(620,980,.16,.06);tone(820,1240,.14,.05,.12)
+}
+function resolveSurprise(choice){
+ const {kind,place}=act,T=g.run.truth;closeCard();
+ if(kind==='aunty'){
+  if(choice==='wave'){bump(-10);later(()=>leave({source:'Sharma Aunty',text:'Sharma Aunty told Ma she saw you '+(place?'near '+stops[place].name:'in the Pink City')+', looking very happy.',supports:place?L.whereSupports(place):[]}),1500);toast('Aunty will tell Ma. At least you look happy.')}
+  else{g.clock+=15;toast('Hidden. 15 minutes behind the bananas.')}
+ }
+ if(kind==='tagged'){
+  if(choice==='delete'&&g.cash>=60){g.cash-=60;g.clock+=6;toast('Story deleted. That treat cost ₹60.')}
+  else{later(()=>leave({source:'Tagged story',text:L.FRIENDS[T.meet.who]+' tagged you in a story from Jaipur.',supports:[{secret:'meet',slot:'who',values:[T.meet.who]}]}),1200);toast(choice==='delete'?'Not enough cash. The story stays up.':'The story stays up.')}
+ }
+ if(kind==='cow'){
+  if(choice==='banana'&&g.cash>=20){g.cash-=20;g.clock+=8;toast('Bag back for one banana.')}
+  else{g.battery=Math.max(0,g.battery-12);bump(8);toast('Got the bag! The phone hit the road. -12% battery.')}
+ }
+ logDay()
+}
 function action(a,v,btn){
  if(a==='resume')return pause();
- if(a==='home'){mode='home';paused=false;$('paused').hidden=true;page('home');return}
+ if(a==='home'){mode='home';paused=false;$('paused').hidden=true;page('home');homeRecords();return}
+ if(a==='board')return board();
+ if(a==='copy')return copyResult(btn);
  if(a==='restart')return begin();
  if(a==='rewind')return rewind();
  if(a==='skip')return finishRewind();
@@ -727,10 +808,13 @@ function action(a,v,btn){
  if(a==='answer')return answer();
  if(a==='decline'||a==='stall')return decline();
  if(a==='share')return shareLocation();
+ if(a==='card')return playCard(v);
  if(g.ride)return;
  if(a==='close')return act?.rush?pause():closeCard();
  if(a==='snap'&&!act)return photoGame(null);
  if(!act)return;
+ if(a==='confess')return confess(v);
+ if(a==='surprise')return resolveSurprise(v);
  switch(a){
  case 'pick':{const fn=act.opts[+v].fn;closeCard();fn();break}
  case 'dodge':
@@ -786,7 +870,7 @@ document.addEventListener('click',e=>{
 $('hint').onclick=()=>{if(mode==='intro')reply();else if(!act)interact()};
 function key(k){
  if(mode==='home'){if(k==='Enter')begin('daily');return}
- if(mode==='ending'){if(k===' '||k==='Enter'){if($('rewind'))rewind();else if(replay)replay.t=12}return}
+ if(mode==='ending'){if(k===' '||k==='Enter'){if($('toBoard'))board();else if($('toDrafts'))rewind();else if(replay)replay.t=12}return}
  if(k==='Escape'){if(act&&!act.rush&&!paused)closeCard();else pause();return}
  if(paused)return;
  if(k===' '){reply();return}
@@ -825,9 +909,52 @@ function endDay(result){
  if(sent)g.messages.push({me:true,time:fmt(g.clock),text:g.lastWords});
  const late=g.unread?g.life-g.since:0;g.silence=Math.max(g.silence,late);
  g.sent=sent;
+ // Save the run now, so records count even if the player skips the ending.
+ const r=g.run;g.giftRight=!!g.gift&&g.gift===r.gift;g.runSeconds=Math.round(g.life);
+ g.sc=L.score(r,{won,clock:g.clock,giftRight:g.giftRight,gift:!!g.gift});
+ const best=store.get('best')||0;g.newBest=g.sc.total>best;if(g.newBest)store.set('best',g.sc.total);g.best=Math.max(best,g.sc.total);
+ if(r.mode==='daily'){const prev=store.get('streak'),today=r.seed;g.streak=won?L.nextStreak(prev,today):prev?.date===today?prev:{date:today,count:0};store.set('streak',g.streak)}
+ store.set('lie',g.lieText||null);
  const [where,title,line]=endings[result];
- $('ending').innerHTML='<div class="endbox"><div class="edition">'+icon('train')+where+'</div><h2>'+title+'</h2><p>'+line+'</p><button class="wide" id="rewind" data-action="rewind">'+icon('rewind')+'Open Mum’s phone</button></div>';
+ $('ending').innerHTML='<div class="endbox"><div class="edition">'+icon('train')+where+'</div><h2>'+title+'</h2><p>'+line+'</p><button class="wide" id="toBoard" data-action="board">'+icon('eye')+'Go to Ma’s kitchen</button></div>';
  tone(329,328,1.8,.05);tone(440,435,1.8,.04,.38);tone(510,495,1.4,.028,.82)
+}
+// Ma's kitchen corkboard. Red strings run from each clue to the guess it caused, straight from this run's log.
+function board(){
+ replay=null;const r=g.run,links=[],keys=new Set();
+ for(const e of r.log){if(!e.clueId)continue;const id=e.clueId+'>'+e.key+'>'+e.result;if(keys.has(id))continue;keys.add(id);links.push({from:e.clueId,to:e.key,kind:e.result})}
+ const caught=(r.contradictions||[]).map(x=>({c:x.ids.find(i=>i[0]==='c'),m:x.ids.find(i=>i[0]==='m')})).filter(x=>x.c&&x.m);
+ const said=[...new Set(caught.map(x=>x.m))].map(id=>g.messages.find(m=>m.id===id)?.text).filter(Boolean).slice(0,2);
+ for(const x of caught)if(said.length)links.push({from:x.c,to:'said',kind:'caught'});
+ const used=new Set(links.map(l=>l.from)),pool=r.clues.filter(c=>c.visible||c.removed);
+ const shown=[...pool.filter(c=>used.has(c.id)),...pool.filter(c=>!used.has(c.id))].slice(0,8);
+ const live=links.filter(l=>shown.some(c=>c.id===l.from));
+ const boxes=Object.keys(L.SECRETS).map(s=>'<div class="bRow"><h4>'+L.SECRETS[s].short+(r.busted.includes(s)?' <em>busted</em>':'')+'</h4>'+L.SLOTS.map(k=>{const b=r.boxes[s+'.'+k];return '<div class="pin nb '+b.state+'" data-pin="'+s+'.'+k+'"><span>'+k+'</span><b>'+(b.state==='unknown'?'?':esc(L.label(b.value)))+'</b>'+(b.confessed?'<i>confessed</i>':b.state==='locked'?'<i>locked</i>':'')+'<small>Really: '+esc(L.label(r.truth[s][k]))+'</small></div>'}).join('')+'</div>').join('');
+ const held=live.filter(l=>l.kind==='locked').length,snapped=live.filter(l=>l.kind==='wrong').length;
+ const note=!live.length?'Ma never connected a single clue. Ghost of Jaipur behaviour.':held+' string'+(held===1?'':'s')+' locked a box, '+(live.length-held-snapped)+' left her suspicious'+(snapped?', and '+snapped+' snapped on a wrong guess':'')+'.';
+ $('ending').innerHTML='<div class="kitchen"><div class="edition">'+icon('book')+'Ma’s kitchen &nbsp; · &nbsp; later that night</div><h2>How Ma pieced it together</h2><div class="cork" id="cork"><div class="clueCol">'+(shown.length?shown.map((c,i)=>'<div class="pin clue'+(c.removed?' gone':'')+'" data-pin="'+c.id+'" style="--tilt:'+((i%3)-1)*.7+'deg"><b>'+c.id+' · '+esc(c.source)+'</b><span>'+esc(c.text)+'</span><small>'+fmt(c.at)+(c.removed?' · forgotten':'')+'</small></div>').join(''):'<div class="pin clue"><b>No clues</b><span>You left nothing behind.</span></div>')+'</div><div class="boxCol">'+boxes+(said.length?'<div class="pin said" data-pin="said"><b>What you told her</b>'+said.map(t=>'<span>“'+esc(t)+'”</span>').join('')+'</div>':'')+'</div><svg id="strings"></svg></div><p class="boardNote">'+note+'</p><button class="wide" id="toDrafts" data-action="rewind">'+icon('rewind')+'Read what she typed and deleted</button></div>';
+ requestAnimationFrame(()=>drawStrings(live))
+}
+function drawStrings(links){
+ const cork=$('cork'),svg=$('strings');if(!cork||!svg)return;
+ const box=cork.getBoundingClientRect(),at=(id,side)=>{const el=cork.querySelector('[data-pin="'+id+'"]');if(!el)return null;const b=el.getBoundingClientRect();return {x:(side?b.left:b.right)-box.left,y:b.top+b.height/2-box.top}};
+ svg.setAttribute('viewBox','0 0 '+box.width+' '+box.height);
+ const owner=g;let html='';
+ links.forEach((l,i)=>{
+  const a=at(l.from,0),b=at(l.to,1);if(!a||!b)return;
+  const sag=Math.min(60,Math.abs(b.x-a.x)*.18+18),d='M'+a.x+' '+a.y+' Q'+(a.x+b.x)/2+' '+(Math.max(a.y,b.y)+sag)+' '+b.x+' '+b.y;
+  html+='<path class="str '+l.kind+'" d="'+d+'" pathLength="1" style="animation-delay:'+(.4+i*.75)+'s"/><circle class="tack" cx="'+a.x+'" cy="'+a.y+'" r="4" style="animation-delay:'+(.4+i*.75)+'s"/><circle class="tack" cx="'+b.x+'" cy="'+b.y+'" r="4" style="animation-delay:'+(.9+i*.75)+'s"/>';
+  setTimeout(()=>{if(g===owner&&mode==='ending'&&$('strings'))tone(l.kind==='wrong'?180:l.kind==='locked'?330:260,l.kind==='wrong'?90:300,.4,.05,0,'triangle')},400+i*750)
+ });
+ svg.innerHTML=html
+}
+function copyResult(btn){
+ const text=L.resultText(g.run,{won:g.result==='won',score:g.sc,clock:g.clock,giftRight:g.giftRight});
+ let ok=false;
+ try{const t=document.createElement('textarea');t.value=text;t.setAttribute('readonly','');t.style.cssText='position:fixed;opacity:0';document.body.appendChild(t);t.select();ok=document.execCommand('copy');t.remove()}catch{}
+ if(!ok)navigator.clipboard?.writeText(text).then(()=>{btn.textContent='Copied. No spoilers inside.'},()=>{});
+ btn.textContent=ok?'Copied. No spoilers inside.':'Your result is below';
+ if(!$('resultText'))btn.insertAdjacentHTML('afterend','<pre id="resultText" class="resultText">'+esc(text)+'</pre>')
 }
 function rewind(){
  const m=g.memories,high=g.silence>25||g.run.worry>50;
@@ -859,8 +986,11 @@ function typeTime(dt){
  if(t>=finish){replay.i++;replay.t=0;if(replay.i<3)showDraft();else finishRewind()}
 }
 function finishRewind(){
- replay=null;const won=g.result==='won',sc=L.score(g.run,{won,clock:g.clock,gift:!!g.gift});
- $('ending').innerHTML='<div class="endbox"><div class="edition">Home &nbsp; · &nbsp; '+(won?'7:40 PM':'A little later')+'</div><h2>'+(g.sent?'“'+esc(g.lastWords)+'”':'A call from a borrowed phone.')+'</h2><p>'+(won?'“Good. I’ve kept your roti warm.”':g.result==='train'?'“Stay near the ticket counter, beta. We’ll figure it out together.”':'“We will talk at home.”')+'</p><div class="quiet" style="text-decoration:none">Score '+sc.total+' &nbsp; · &nbsp; '+sc.rank+'</div>'+wide('restart','Play again')+'<button class="quiet" data-action="rewind">Read her drafts again</button><button class="quiet" data-action="home">Back to the station</button></div>';
+ replay=null;const won=g.result==='won',sc=g.sc,r=g.run,gift=g.gift&&L.GIFTS[g.gift];
+ const reply=won?(g.giftRight?'“Good. I’ve kept your roti warm. And beta... how did you know?”':'“Good. I’ve kept your roti warm.”'):g.giftRight?'“We will talk at home.” She is already wearing your gift. The talk will be short.':g.result==='train'?'“Stay near the ticket counter, beta. We’ll figure it out together.”':'“We will talk at home.”';
+ const giftLine=!gift?'No gift. “Just you coming home is enough.” It is not.':g.giftRight?gift+': “How did you know?” She hugs it. +400':gift+': “Beta, what is this?” She wanted '+L.GIFTS[r.gift].toLowerCase()+'.';
+ const mins=Math.floor(g.runSeconds/60)+':'+String(g.runSeconds%60).padStart(2,'0');
+ $('ending').innerHTML='<div class="endbox final"><div class="edition">Home &nbsp; · &nbsp; '+(won?'7:40 PM':'A little later')+'</div><h2>'+(g.sent?'“'+esc(g.lastWords)+'”':'A call from a borrowed phone.')+'</h2><p>'+reply+'</p><div class="giftLine'+(g.giftRight?' right':'')+'">'+icon('gift')+'<span>'+giftLine+'</span></div><div class="scoreCard"><div><small>Score</small><b>'+sc.total+'</b></div><div><small>Rank</small><b>'+sc.rank+'</b></div><div><small>Best</small><b>'+g.best+(g.newBest?' ★':'')+'</b></div>'+(r.mode==='daily'?'<div><small>Daily streak</small><b>'+(g.streak?.count||0)+'</b></div>':'')+'</div><small class="runMeta">'+(r.mode==='daily'?'Daily Case '+r.seed:'Free Play')+' · run time '+mins+' · '+L.lockedCount(r)+' of 9 boxes locked</small>'+wide('copy','Copy my result')+wide('restart','Play again')+'<button class="quiet" data-action="board">Back to the corkboard</button><button class="quiet" data-action="home">Back to the station</button></div>';
  tone(392,392,1.6,.045);tone(494,490,1.7,.035,.24);tone(587,587,2,.04,.52)
 }
 function live(dt){
@@ -880,6 +1010,8 @@ function live(dt){
   if(Math.floor(g.call.left*2)!==g.call.tick){g.call.tick=Math.floor(g.call.left*2);if(g.call.kind!=='location'){tone(880,870,.18,.05);tone(660,650,.18,.04,.2)}}
   if(g.call.left<=0)return decline()
  }
+ const sn=g.surprised||0;
+ if(!act&&!g.call&&!g.ride&&sn<g.run.surprises.length&&g.clock>=SURPRISE_AT[sn])surprise(g.run.surprises[sn]);
  if(g.run.worry>29&&g.life>=beat){
  const v=.028+g.run.worry*.0012;tone(83,40,.24,v);tone(73,36,.23,v*.72,.19);beat=g.life+1.2-g.run.worry*.005
  }
