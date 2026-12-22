@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#062f32"><title>Text Me When You Reach · Jaipur</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main id="stage">
+<section id="home" class="page">
+ <div class="titlepage">
+ <div class="edition"><span data-icon="sun"></span> Jaipur &nbsp; · &nbsp; Rajasthan <i></i></div>
+ <h1>Text Me<br><em>When You<br>Reach</em></h1>
+ <p class="promise">“Fine, you can go.<br>But text me when you reach.”</p>
+ <button class="start" id="start"><span data-icon="train"></span><span><small>Level 01 &nbsp; / &nbsp; Day</small>First Yes</span><span data-icon="arrow"></span></button>
+ <div class="locks"><span data-icon="lock"></span><span>02 &nbsp; Bazaar at Dusk</span><span data-icon="lock"></span><span>03 &nbsp; Last Train <small>Night · Bad network</small></span></div>
+ </div>
+</section>
+<section id="play" class="page" hidden>
+ <header id="hud">
+ <div class="chapter"><span data-icon="sun"></span><div><small>Level 01 &nbsp; / &nbsp; Day</small><b>First Yes</b></div></div>
+ <div class="stat"><span data-icon="clock"></span><span id="clock"></span></div>
+ <div class="stat"><span data-icon="wallet"></span><span id="wallet"></span></div>
+ <div class="stat" id="power"><span data-icon="battery"></span><span id="battery"></span></div>
+ <div class="worry"><span data-icon="heart"></span><div><div>Mum’s worry <b id="worryNum"></b></div><div id="meter"><i></i></div></div></div>
+ <button id="pause" aria-label="Pause game" data-icon="pause"></button>
+ </header>
+ <div id="panes">
+ <aside id="journal">
+ <div class="journalhead"><span class="avatar girl"></span><div><small>Jaipur &nbsp; / &nbsp; India</small><h2>My day</h2></div></div>
+ <div id="quests"></div>
+ <div class="keepsakes"><button id="collection"><span data-icon="camera"></span>Hidden gems <b id="count">0 / 6</b></button><div id="photos"></div></div>
+ <div class="ticket"><span data-icon="train"></span><div><small>Train home</small><b>7:40 PM</b></div><div class="barcode"></div></div>
+ </aside>
+ <div id="field">
+ <canvas id="world" aria-label="Walkable streets of Jaipur"></canvas>
+ <div id="place"><span data-icon="pin"></span><span id="placeText">Jaipur Junction</span></div>
+ <div id="hint"></div><div id="toast" role="status"></div>
+ <div id="activity" hidden></div>
+ </div>
+ <aside id="phone">
+ <div class="glass">
+ <div class="phoneTop"><b id="miniTime"></b><i></i><span data-icon="bars"></span><b id="miniPower"></b></div>
+ <div id="app"></div>
+ <nav id="dock">
+ <button data-tab="chat" data-icon="chat" aria-label="Chat with Mum"></button>
+ <button data-tab="map" data-icon="map" aria-label="Map"></button>
+ <button data-tab="camera" data-icon="camera" aria-label="Camera"></button>
+ <button data-tab="save" data-icon="leaf" aria-label="Battery saver"></button>
+ </nav>
+ </div>
+ </aside>
+ </div>
+ <footer><span><kbd>WASD</kbd> / <kbd>↑←↓→</kbd> Walk</span><button data-key="e"><kbd>E</kbd> Interact</button><button data-key=" "><kbd>Space</kbd> Reply</button><button data-key="1"><kbd>1</kbd> Chat</button><button data-key="2"><kbd>2</kbd> Map</button><button data-key="3"><kbd>3</kbd> Camera</button><button data-key="Escape"><kbd>Esc</kbd> Pause</button></footer>
+ <div id="shade"></div>
+</section>
+<section id="ending" class="page" hidden></section>
+<section id="paused" class="page" hidden></section>
+<button class="sound" id="sound" aria-label="Toggle sound" data-icon="sound"></button>
+</main>
+<script src="./game.js"></script>
+</body></html>
