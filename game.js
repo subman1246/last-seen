@@ -571,7 +571,7 @@ function later(fn,ms){const owner=g;setTimeout(function tick(){if(g!==owner||mod
 // Mum's brain. The AI sees only Mum's view; the local rules take over when it is slow, offline or out of calls.
 const AI_LIMIT=14;
 async function think(event){
- if(!g||mode!=='city')return;
+ if(!g||mode!=='city'||act?.id==='train')return;
  if(g.thinking||g.life<g.papaUntil){if(g.life>=g.papaUntil)g.again=g.again||event;return}
  // An unanswered message from her always makes this a reply, so its claims are read.
  event=g.pendingReply?'reply':event==='reply'?'idle':event;
@@ -796,11 +796,12 @@ function sendPhoto(){
 }
 function lastTrain(){
  if(!L.canBoard(g.run)){const left=goals().filter(x=>!x.done&&x.id!=='train').map(x=>x.title);toast('Not yet. Still to do: '+left.join(', ')+'.');return}
- const names=[['12956','Home Express'],['12015','Ajmer Shatabdi'],['19666','Udaipur City Express'],['14059','Jaisalmer Intercity']],pf=L.shuffle([1,2,3,4],Math.random),coach='S'+(1+Math.floor(Math.random()*6));
- const rows=L.shuffle(names.map((t,i)=>({no:t[0],name:t[1],pf:pf[i]})),Math.random),mine=rows.find(r=>r.no==='12956');
- card('train','The last train home','<div class="ticketBig">'+icon('train')+'<span><small>Your ticket</small><b>12956 · Coach '+coach+'</b></span></div><div class="board">'+rows.map(r=>'<div><b>'+r.no+'</b><span>'+r.name+'</span><i>PF '+r.pf+'</i></div>').join('')+'</div><p>Find your platform, then your coach.</p><div class="flex">'+[1,2,3,4].map(n=>'<button data-action="pf" data-v="'+n+'">PF '+n+'</button>').join('')+'</div><div class="flex">'+[1,2,3,4,5,6].map(n=>'<button data-action="coach" data-v="S'+n+'">S'+n+'</button>').join('')+'</div>','Jaipur Junction');
- Object.assign(act,{pf:mine.pf,coach,gotPf:false});
- rush(12,'7:40 PM &nbsp; / &nbsp; Doors close soon',()=>{closeCard();g.clock+=10;toast('The doors shut in your face. Try again, +10 min.')})
+ // One ticket, board and coach per run: a retry shows the same ones, with the right platform still marked.
+ const T=g.ticket||=(()=>{const names=[['12956','Home Express'],['12015','Ajmer Shatabdi'],['19666','Udaipur City Express'],['14059','Jaisalmer Intercity']],pf=L.shuffle([1,2,3,4],Math.random);
+  const rows=L.shuffle(names.map((t,i)=>({no:t[0],name:t[1],pf:pf[i]})),Math.random);return {rows,pf:rows.find(r=>r.no==='12956').pf,coach:'S'+(1+Math.floor(Math.random()*6)),gotPf:false}})();
+ card('train','The last train home','<div class="ticketBig">'+icon('train')+'<span><small>Your ticket</small><b>12956 · Coach '+T.coach+'</b></span></div><div class="board">'+T.rows.map(r=>'<div><b>'+r.no+'</b><span>'+r.name+'</span><i>PF '+r.pf+'</i></div>').join('')+'</div><p>Find your platform, then your coach.</p><div class="flex">'+[1,2,3,4].map(n=>'<button data-action="pf" data-v="'+n+'"'+(T.gotPf&&n===T.pf?' class="chosen"':'')+'>PF '+n+'</button>').join('')+'</div><div class="flex">'+[1,2,3,4,5,6].map(n=>'<button data-action="coach" data-v="S'+n+'">S'+n+'</button>').join('')+'</div>','Jaipur Junction');
+ Object.assign(act,{pf:T.pf,coach:T.coach,gotPf:T.gotPf});
+ rush(25,'7:40 PM &nbsp; / &nbsp; Doors close soon',()=>{closeCard();g.clock+=3;toast('The doors shut in your face. Try again, +3 min.')})
 }
 function openGame(id){
  if(id==='charge'){
@@ -824,11 +825,11 @@ function urgentCall(){
  overlay('urgent',8,'<span class="avatar" style="background-image:'+bg('angry').replaceAll('"',"'")+'"></span><small>Urgent call</small><b>Ma calling…</b><p>Answer and she calms down to 55. Ignore it and she calls Papa.</p><div class="flex"><button class="answer" data-action="answer">'+icon('phone')+'Answer</button><button data-action="decline">Decline</button></div>')
 }
 function phoneCall(){
- if(g.call||mode!=='city')return;
+ if(g.call||mode!=='city'||act?.id==='train')return;
  overlay('normal',8,'<span class="avatar" style="background-image:'+bg('worried').replaceAll('"',"'")+'"></span><small>Incoming call</small><b>Ma calling…</b><p>Answering calms her, but she will hear what is around you.</p><div class="flex"><button class="answer" data-action="answer">'+icon('phone')+'Answer</button><button data-action="decline">Decline</button></div>')
 }
 function askLocation(){
- if(g.call||mode!=='city')return;
+ if(g.call||mode!=='city'||act?.id==='train')return;
  overlay('location',10,'<span class="avatar" style="background-image:'+bg('angry').replaceAll('"',"'")+'"></span><small>Ma</small><b>Send live location NOW</b><p>Share it and she relaxes, but she sees exactly where you are. Stall and she worries more.</p><div class="flex"><button class="answer" data-action="share">'+icon('pin')+'Share</button><button data-action="stall">"Network is weak"</button></div>')
 }
 function hideCall(){g.call=null;$('call').hidden=true}
@@ -982,7 +983,7 @@ function action(a,v,btn){
  if(act.idx===3){g.battery=Math.min(100,g.battery+48);const m='Charged to '+Math.ceil(g.battery)+'%.';if(act.encounter)resolveEncounter(true,m);else{g.clock+=12;closeCard();toast(m)}openTab('chat')}break;
  case 'crop':{const i=+v;act.cropped.has(i)?act.cropped.delete(i):act.cropped.add(i);btn.classList.toggle('cropped',act.cropped.has(i));tone(300,240,.06,.03);break}
  case 'sendPhoto':sendPhoto();break;
- case 'pf':if(+v!==act.pf){fail('Wrong platform. Check the board.');break}act.gotPf=true;all('[data-action="pf"]').forEach(b=>b.classList.toggle('chosen',b===btn));$('feedback').textContent='Right platform. Now your coach.';break;
+ case 'pf':if(+v!==act.pf){fail('Wrong platform. Check the board.');break}act.gotPf=true;g.ticket.gotPf=true;all('[data-action="pf"]').forEach(b=>b.classList.toggle('chosen',b===btn));$('feedback').textContent='Right platform. Now your coach.';break;
  case 'coach':if(!act.gotPf){fail('Platform first.');break}if(v!==act.coach){fail('Not your coach. Look at the ticket.');break}closeCard();finish('won');break;
  }
 }
@@ -1164,12 +1165,12 @@ function live(dt){
  if(g.battery>0){
  usePower((g.saver?.044:.09)*dt);
  if(!papa&&!g.thinking&&!g.call&&g.life>=g.nextThink)think('idle');
- if(!papa&&g.life>=g.nextHint&&g.run.hintsGiven.length<3&&!g.thinking)giveHint();
+ if(!papa&&g.life>=g.nextHint&&g.run.hintsGiven.length<3&&!g.thinking&&act?.id!=='train')giveHint();
  }
  if(g.wantPhoto&&g.life>g.wantPhoto){g.wantPhoto=0;bump(10);person('No photo? Hmm. Noted.')}
  // A long silence leaves a draft, and a longer one another, up to three.
  if(g.unread){const q=g.life-g.since,n=g.quiet?.since===g.since?g.quiet.n:0;if(n<3&&q>14+n*16){g.quiet={since:g.since,n:n+1};moment('silence')}}
- if(!papa&&(g.unread||g.battery===0||g.life<g.silentUntil))bump(dt*(g.battery===0?1.6:.9+Math.min(g.unread,4)*.22));
+ if(!papa&&act?.id!=='train'&&(g.unread||g.battery===0||g.life<g.silentUntil))bump(dt*(g.battery===0?1.6:.9+Math.min(g.unread,4)*.22));
  if(mode!=='city')return;
  if(g.call){
   g.call.left-=dt;const n=$('callLeft');if(n)n.textContent=Math.ceil(g.call.left);
