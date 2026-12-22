@@ -191,13 +191,13 @@ const str=(v,n)=>typeof v==='string'?v.replace(/[\x00-\x1f<>]/g,' ').replace(/\s
 const idOk=v=>typeof v==='string'&&/^[ckm]\d{1,3}$/.test(v);
 // Where Ma last had real word of her, from what Ma can see: the place, how she knows, and when.
 function lastKnown(run){const c=run.clues.filter(c=>c.visible&&c.place).at(-1);return c?{place:PLACES[c.place],source:c.source,time:c.time}:null}
-function mumView(run,{event='reply',clock=START,chat=[],memory='',moment=''}={}){
+function mumView(run,{event='reply',clock=START,chat=[],moment=''}={}){
  return {event,time:fmt(clock),worry:Math.round(run.worry),lastKnown:lastKnown(run),
   clues:run.clues.filter(c=>c.visible).slice(-20).map(({id,time,source,text,supports,place,direct})=>({id,time,source,text,supports,place:place||null,direct:!!direct})),
   chat:chat.slice(-16).map(m=>({id:m.id,from:m.me?'daughter':'ma',time:m.time,text:String(m.text).slice(0,160)})),
   claims:run.claims.slice(-8).map(({id,msg,time,text,secret,slot,value,denies})=>({id,msg,time,text,secret,slot,value,denies})),
   notebook:Object.fromEntries(BOXES.map(k=>{const b=run.boxes[k];return [k,{state:b.state,value:b.value||null,clueId:b.clueId||null,confidence:b.confidence||0,ruledOut:b.ruledOut.slice()}]})),
-  hints:run.hintsGiven.slice(0,3),memory:String(memory||'').slice(0,140),moment:String(moment||'').slice(0,80)}
+  hints:run.hintsGiven.slice(0,3),moment:String(moment||'').slice(0,80)}
 }
 // The server accepts only a bounded, well-formed view. Anything else is dropped.
 function cleanView(v){
@@ -214,7 +214,7 @@ function cleanView(v){
  }
  const k=v.lastKnown&&typeof v.lastKnown==='object'?v.lastKnown:null,lastKnownPlace=k&&Object.values(PLACES).includes(k.place)?{place:k.place,source:str(k.source,40),time:str(k.time,9)}:null;
  return {event:v.event,time:str(v.time,9),worry:clamp(Math.round(Number(v.worry)||0),0,100),lastKnown:lastKnownPlace,clues,chat,claims,notebook,
-  hints:(Array.isArray(v.hints)?v.hints:[]).slice(0,3).map(h=>str(h,120)).filter(Boolean),memory:str(v.memory,140),moment:str(v.moment,80)}
+  hints:(Array.isArray(v.hints)?v.hints:[]).slice(0,3).map(h=>str(h,120)).filter(Boolean),moment:str(v.moment,80)}
 }
 function cleanClaim(k,id,msg){
  const text=str(k?.text,120);if(!text)return null;
@@ -258,7 +258,7 @@ function validateMum(view,raw){
  return {ok:!!message,strict:errors.length===0,errors,out:{message,mood,comfort,claims,theories,contradiction,move,dream,draft}}
 }
 // Reads a daughter's message, in English or Hinglish, for claims about where, who and what.
-const ALIASES={station:['station','junction','platform'],chai:['chai stall','chai wala','chaiwala','tea stall'],breakfast:['kachori'],auto:['auto stand','auto mein','in the auto','in an auto'],
+const ALIASES={station:['station','junction','platform'],chai:['chai stall','chai wala','chaiwala','tea stall'],breakfast:['kachori stall'],auto:['auto stand','auto mein','in the auto','in an auto'],
  market:['johari','bazaar','bazar','market'],charge:['charging','charger'],palace:['hawa mahal','palace'],mural:['peacock','mural'],books:['bookshop','book shop','books','kitaab'],
  stepwell:['stepwell','baori','baoli'],roof:['rooftop','roof','terrace','chhat'],lake:['lake','ghat','jal mahal']};
 function extractClaims(text){
@@ -292,8 +292,7 @@ const LINES={
  cold:['Hmm. Short answers make me nervous.','"Fine" is not an answer, beta.','Itna chhota reply? Who is with you?'],
  low:['Did you drink water?','Are you wearing the shawl or is it in the bag?','Did you eat something proper or only Instagram?'],
  mid:['Why so quiet? Silence makes me imagine things.','Who all are with you? Names, please.','Your Papa is asking. I said you are fine. Am I right?'],
- high:['Beta, answer me. I am counting the minutes.','If you don\'t reply soon I am calling Papa.'],
- memory:['Last time you told me "{v}". I checked. Don\'t try that today.']
+ high:['Beta, answer me. I am counting the minutes.','If you don\'t reply soon I am calling Papa.']
 };
 const DRAFTS=['I made two cups of tea again. Yours is getting cold.','I nearly called the Jaipur police. Then I laughed at myself.','You looked so grown up at the station. When did that happen?','I keep your old school bag in the cupboard still.'];
 function pickLine(list,n){return list[Math.abs(n)%list.length]}
@@ -336,7 +335,6 @@ function localMum(view){
   message=pickLine(LINES.contradiction,n).replace('{a}',a?.text||'that').replace('{b}','the '+why);
  }else if(top&&top.confidence>=70)message=pickLine(LINES.accuse[top.slot],n).replaceAll('{v}',label(top.value));
  else if(top){move=top.slot==='where'?'text':'bluff';message=top.slot==='where'?pickLine(LINES.ask,n):pickLine(LINES.bluff,n).replace('{v}',label(top.value))}
- else if(view.memory&&!view.chat.some(m=>m.from==='ma'&&m.text.startsWith('Last time')))message=pickLine(LINES.memory,0).replace('{v}',view.memory);
  else if(view.worry>=80){move='call';message=pickLine(LINES.call,n)}
  else if(view.worry>=62&&view.event!=='reply'){move=n%2?'askPhoto':'liveLocation';message=pickLine(LINES[move],n)}
  else if(view.event==='idle'&&view.hints.length<3){move='hint';message=pickLine(LINES.hint,n)}

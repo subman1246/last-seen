@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import '../case.js';
 const L=globalThis.LastSeen;
 
@@ -131,4 +132,13 @@ test('scores, ranks, streaks and a spoiler-free result',()=>{
  for(const t of Object.values(run.truth))for(const v of Object.values(t)){
   const name=L.FRIENDS[v]||L.PLACES[v];if(name)assert.ok(!text.includes(name),'no spoilers: '+name)
  }
+});
+test('every run starts fresh: no memory in the view, no "Last time" line, eating is not a place claim',()=>{
+ const run=L.newRun('fresh'),v=L.mumView(run,{event:'idle',clock:700,chat:[],memory:'At the bookshop'});
+ assert.ok(!('memory' in v));assert.ok(!('memory' in L.cleanView(JSON.parse(JSON.stringify(v)))));
+ for(let i=0;i<20;i++)assert.doesNotMatch(L.localMum(L.mumView(L.newRun('f'+i),{event:'idle',clock:700,chat:[]})).message,/Last time/);
+ for(const t of ['Ate kachori, Ma','Kachori kha li Ma, bahut tasty','I had two kachori and chai'])assert.ok(!L.extractClaims(t).some(c=>c.slot==='where'),t);
+ assert.ok(L.extractClaims('At the kachori stall, Ma').some(c=>c.value==='breakfast'),'naming the stall is still a place');
+ const game=readFileSync(new URL('../game.js',import.meta.url),'utf8');
+ assert.doesNotMatch(game,/Last time you told me|store\.set\('lie'|g\.memory/);
 });

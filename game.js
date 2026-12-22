@@ -611,7 +611,7 @@ async function think(event){
  const owner=g;g.thinking=true;g.lastThink=g.life;g.nextThink=g.life+24+Math.random()*6;thread();
  g.askSpot=near()?.id||null;
  const asked=g.drafts.findLast(d=>!d.text&&DRAFT_FELT[d.trigger]&&g.life-d.at<30)||null;
- const view=L.mumView(g.run,{event,clock:g.clock,chat:g.messages,memory:g.memory||'',moment:asked?DRAFT_FELT[asked.trigger]:''}),started=performance.now();
+ const view=L.mumView(g.run,{event,clock:g.clock,chat:g.messages,moment:asked?DRAFT_FELT[asked.trigger]:''}),started=performance.now();
  let out=null,source='local';
  // Every typed reply goes to the AI. Background messages wait 20 s between calls and leave room for replies.
  const gap=g.life-g.lastAI,me={event,ctrl:new AbortController()};
@@ -657,7 +657,6 @@ function applyMum(out,view,meta={}){
   // Typed lies become claims in her notebook. Specific, safe truths calm her most.
   for(const c of out.claims){
    const k={id:'k'+(++r.n.k),msg:mine.id,...c,at:g.clock,time:fmt(g.clock)};k.lie=isLie(k);r.claims.push(k);if(k.lie)fresh.push(moment('lie',then));
-   if(k.lie&&!g.lieText)g.lieText=mine.text.slice(0,90)
   }
   const truth=out.claims.some(c=>c.value||c.denies)&&out.claims.every(c=>!isLie(c));
   bump(5-out.comfort*.22-(truth?8:0));
@@ -721,7 +720,7 @@ function begin(kind){
  audio();paused=false;act=null;mode='intro';page('play');$('paused').hidden=true;$('activity').hidden=true;$('call').hidden=true;$('toast').textContent='';
  const run=L.newRun(kind==='daily'?L.istDate():L.freeSeed(),kind);
  $('modeTag').textContent=kind==='daily'?'Daily Case · '+run.seed:'Free Play';
- g={run,deck:L.shuffle(['scooter','charge'],Math.random),until:strideUntilNext(),rest:0,intro:0,life:0,clock:L.START,cash:300,battery:48,reached:false,exitTime:Infinity,since:0,unread:0,lastReply:-20,online:true,calls:0,lastAI:-99,waiting:false,fails:0,ai:false,thinking:false,again:null,lastThink:-99,nextThink:Infinity,lastMajor:-99,papaUntil:-1,nextHint:70,mood:'calm',moodUntil:0,memory:store.get('lie')||'',lieText:'',silence:0,silentUntil:-1,
+ g={run,deck:L.shuffle(['scooter','charge'],Math.random),until:strideUntilNext(),rest:0,intro:0,life:0,clock:L.START,cash:300,battery:48,reached:false,exitTime:Infinity,since:0,unread:0,lastReply:-20,online:true,calls:0,lastAI:-99,waiting:false,fails:0,ai:false,thinking:false,again:null,lastThink:-99,nextThink:Infinity,lastMajor:-99,papaUntil:-1,nextHint:70,mood:'calm',moodUntil:0,silence:0,silentUntil:-1,
  x:269,y:917,dir:'down',stride:0,path:[],walk:false,ride:false,aim:'station',guide:[],clicks:[],draft:'',messages:[],drafts:[],visits:[{place:'station',name:'Jaipur Junction',time:fmt(L.START),at:0}],here:'station',done:new Set(),gift:'',saver:false,tab:'chat',goodUntil:-1,arrived:false,friend:null,call:null,shared:null,ate:false};
  logDay();openTab('chat');resize();beat=0;last=performance.now();
  tone(374,360,1.3,.045);tone(458,448,1.28,.035);
@@ -730,6 +729,8 @@ function begin(kind){
 $('start').onclick=()=>begin('daily');$('free').onclick=()=>begin('free');
 // Small saved records: best score, daily streak, and the one lie Ma remembers.
 const store={get(k){try{return JSON.parse(localStorage.getItem('lastseen.'+k))}catch{return null}},set(k,v){try{localStorage.setItem('lastseen.'+k,JSON.stringify(v))}catch{}}};
+// Every run starts fresh: a lie saved by an older version is deleted.
+try{localStorage.removeItem('lastseen.lie')}catch{}
 function homeRecords(){
  const best=store.get('best')||0,st=store.get('streak'),today=L.istDate(),alive=st&&(st.date===today||st.date===L.dayBefore(today))?st.count:0;
  $('dailyTag').textContent='Daily Case · '+today;
@@ -739,7 +740,6 @@ homeRecords();
 function leaveStation(){
  mode='city';aim(nextGoal());logDay();g.nextThink=g.life+8;g.lastGuide=null;
  mission();toast('Your secret plan is on the left. Walk with WASD or tap a place.');
- if(g.memory)later(()=>{if(!g.messages.some(m=>!m.me&&m.text.startsWith('Last time')))person('Last time you told me “'+g.memory+'”. I remember everything, beta.')},9000);
 }
 function pause(){
  if(!['city','intro'].includes(mode))return;
@@ -1099,7 +1099,6 @@ function endDay(result){
  g.sc=L.score(r,{won,clock:g.clock,giftRight:g.giftRight,gift:!!g.gift});
  const best=store.get('best')||0;g.newBest=g.sc.total>best;if(g.newBest)store.set('best',g.sc.total);g.best=Math.max(best,g.sc.total);
  if(r.mode==='daily'){const prev=store.get('streak'),today=r.seed;g.streak=won?L.nextStreak(prev,today):prev?.date===today?prev:{date:today,count:0};store.set('streak',g.streak)}
- store.set('lie',g.lieText||null);
  const [where,title,line]=endings[result];
  $('ending').innerHTML='<div class="endbox"><div class="edition">'+icon('train')+where+'</div><h2>'+title+'</h2><p>'+line+'</p><button class="wide" id="toBoard" data-action="board">'+icon('eye')+'Go to Ma’s kitchen</button></div>';
  tone(329,328,1.8,.05);tone(440,435,1.8,.04,.38);tone(510,495,1.4,.028,.82)
