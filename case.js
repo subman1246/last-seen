@@ -345,7 +345,7 @@ function localMum(view){
  const mood=contradiction||top?.confidence>=70?'suspicious':view.worry>=80?'angry':comfort>=60?'relieved':view.worry>=40?'worried':'calm';
  return {message,mood,comfort,claims,theories,contradiction,move,dream:DREAMS[n%4],draft:pickLine(DRAFTS,n)}
 }
-const LastSeen={lastKnown,evidenceOf,SUSPECT_CAP,START,SUNSET,TRAIN,FRIENDS,FRIEND_NOTES,PLACES,SECRETS,SLOTS,BOXES,GIFTS,HINTS,SURPRISES,CARDS,MOODS,MOVES,MAJOR,DREAMS,
+const LastSeen={LINES,lastKnown,evidenceOf,SUSPECT_CAP,START,SUNSET,TRAIN,FRIENDS,FRIEND_NOTES,PLACES,SECRETS,SLOTS,BOXES,GIFTS,HINTS,SURPRISES,CARDS,MOODS,MOVES,MAJOR,DREAMS,
  fmt,rng,shuffle,istDate,dayBefore,freeSeed,candidates,makeCase,newRun,addClue,supports,whereSupports,secretClue,judge,
  setWorry,answerCall,missCall,complete,canBoard,checkTrain,useCard,truthBomb,lockedCount,score,nextStreak,resultText,isBusted,
  label,mumView,cleanView,validateMum,extractClaims,comfortOf,localMum};

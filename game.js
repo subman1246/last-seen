@@ -329,7 +329,14 @@ function updateHud(){
  }
  if(g.hint!==hint){$('hint').innerHTML=hint;g.hint=hint;$('hint').className=!hint?'empty':active?'active':''}
 }
+// Fixed lines Ma may need more than once get their own variants before the shared pool.
+const VARY={'You cut my call? Okay. Okay.':['Cut my call again? Fine.','Again you cut my call. I am noting it.'],
+ 'Weak network? Since when does Jaipur have weak network? Hmm.':['Weak network again? Hmm.','Again the network? Very convenient.'],
+ '(Call, 0:25) Accha, okay. I heard you. Now I can make dinner.':['(Call, 0:20) Okay, I heard you. Go, but text me.','(Call, 0:30) Good. Your voice is enough. Text me later.'],
+ '(Call, 0:42) Theek hai. I just needed to hear your voice. Go, but text me.':['(Call, 0:35) Theek hai, beta. Text me in between.','(Call, 0:40) Okay. I feel better now. Go.'],
+ 'I told you already, beta! Think a little.':['I already told you, beta.','Think a little, beta. I told you.']};
 function person(text,me=false,photo=null){
+ if(!me&&mode!=='ending'){const t=unrepeat(text,null,VARY[text]||[]);if(!t)return;text=t}
  g.messages.push({id:'m'+(g.messages.length+1),text,me,photo,time:fmt(g.clock),at:g.life,doing:me||mode==='ending'?'':doingNow()});
  if(!me){if(!g.unread)g.since=g.life;g.unread++;buzz()}
  if(g.tab==='chat')thread();dock();
@@ -631,11 +638,11 @@ function isLie(c){
 const boxName=key=>{const [s,k]=key.split('.');return L.SECRETS[s].short+' · '+k};
 // Ma never sends the same line twice: a repeat becomes her local answer, or a plain question she has not asked yet.
 const SPARE_ASK=['Where are you now?','Have you eaten?','Who is with you?','Is your phone charged?','When are you leaving for the station?','Are you near people?'];
-function unrepeat(text,view){
+function unrepeat(text,view,alts=[]){
  const said=new Set(g.messages.filter(m=>!m.me).map(m=>plain(m.text)));
  if(!said.has(plain(text)))return text;
- const local=L.localMum(view).message;
- return [local,...SPARE_ASK].find(t=>!said.has(plain(t)))||text
+ const pool=[view?L.localMum(view).message:'',...alts,...SPARE_ASK,...['warm','cold','low','mid','high'].flatMap(k=>L.LINES?.[k]||[])];
+ return pool.find(t=>t&&!said.has(plain(t)))||''
 }
 function applyMum(out,view,meta={}){
  const r=g.run,mine=g.messages.filter(m=>m.me).at(-1),fresh=[],then=view.event==='reply'&&g.replyDoing||undefined;
@@ -667,7 +674,7 @@ function applyMum(out,view,meta={}){
  let move=out.move;
  if(L.MAJOR.includes(move)&&(g.life-g.lastMajor<20||g.call||act?.rush))move='text';
  if(L.MAJOR.includes(move))g.lastMajor=g.life;
- person(unrepeat(placeGuard(out.message),view));g.mood=out.mood;g.moodUntil=g.life+12;
+ const line=unrepeat(placeGuard(out.message),view);if(line)person(line);g.mood=out.mood;g.moodUntil=g.life+12;
  if(move==='hint')later(giveHint,1300);
  if(move==='askPhoto'){g.wantPhoto=g.life+30;toast('Ma wants a photo. Send one from the camera.')}
  if(move==='call')later(()=>phoneCall(false),900);
@@ -1184,7 +1191,7 @@ function live(dt){
  if(!papa&&!g.thinking&&!g.call&&g.life>=g.nextThink)think('idle');
  if(!papa&&g.life>=g.nextHint&&g.run.hintsGiven.length<3&&!g.thinking&&act?.id!=='train')giveHint();
  }
- if(g.wantPhoto&&g.life>g.wantPhoto){g.wantPhoto=0;bump(10);person('No photo? Hmm. Noted.')}
+ if(g.wantPhoto&&g.life>g.wantPhoto){g.wantPhoto=0;bump(10);const t=unrepeat('No photo? Hmm. Noted.',null,['Still no photo. Okay, beta.','No photo again? I am noting it.']);if(t)person(t)}
  // A long silence leaves a draft, and a longer one another, up to three.
  if(g.unread){const q=g.life-g.since,n=g.quiet?.since===g.since?g.quiet.n:0;if(n<3&&q>14+n*16){g.quiet={since:g.since,n:n+1};moment('silence')}}
  if(!papa&&act?.id!=='train'&&(g.unread||g.battery===0||g.life<g.silentUntil))bump(dt*(g.battery===0?1.6:.9+Math.min(g.unread,4)*.22));
