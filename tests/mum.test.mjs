@@ -18,7 +18,7 @@ async function request(body={view},overrides={}){
  await mum(req,{writeHead(s){out.status=s},end(raw){out.body=JSON.parse(raw)}});
  return out
 }
-test.beforeEach(()=>{for(const f of ['AI_MODEL','AI_API_KEY','AI_BASE_URL','GEMINI_API_KEY','GEMINI_MODEL','GROQ_API_KEY','GROQ_MODEL'])delete process.env[f]});
+test.beforeEach(()=>{for(const f of ['AI_MODEL','AI_API_KEY','AI_BASE_URL','GEMINI_API_KEY','GEMINI_MODEL'])delete process.env[f]});
 const hopscotch=()=>Object.assign(process.env,{AI_MODEL:'test-model',AI_API_KEY:'example-gateway',AI_BASE_URL:'https://example.com/v1/'});
 
 test('rejects invalid calls and handles missing credentials without sending data',async()=>{
@@ -45,18 +45,17 @@ test('Hopscotch gets only Mum\'s view, and unknown ids and values never reach th
  assert.deepEqual(out.body.contradiction.ids,['m2',clue.id]);
  assert.equal(stub.mock.callCount(),1)
 });
-test('falls back from Hopscotch to Groq to Gemini',async t=>{
- hopscotch();Object.assign(process.env,{GROQ_API_KEY:'example-groq',GROQ_MODEL:'fast',GEMINI_API_KEY:'example-direct'});
+test('falls back from Hopscotch to Gemini direct',async t=>{
+ hopscotch();process.env.GEMINI_API_KEY='example-direct';
  const seen=[];
  t.mock.method(global,'fetch',async(url,options)=>{
   seen.push(new URL(url).host);
   if(url.startsWith('https://example.com/'))throw Error('timeout');
-  if(url.startsWith('https://api.groq.com/')){assert.equal(options.headers.Authorization,'Bearer example-groq');return new Response('busy',{status:503})}
   assert.equal(options.headers['x-goog-api-key'],'example-direct');
   return Response.json({steps:[{type:'model_output',content:[{text:JSON.stringify(reply)}]}]})
  });
  const out=await request();
- assert.equal(out.body.provider,'gemini');assert.deepEqual(seen,['example.com','api.groq.com','generativelanguage.googleapis.com'])
+ assert.equal(out.body.provider,'gemini');assert.deepEqual(seen,['example.com','generativelanguage.googleapis.com'])
 });
 test('broken output is never passed to the UI',async t=>{
  hopscotch();

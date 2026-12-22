@@ -1,5 +1,5 @@
 // Mum's brain on the server. It receives only what Mum can see and never the true answers:
-// the browser keeps the case and referees every guess. Provider order: Hopscotch, Groq, Gemini.
+// the browser keeps the case and referees every guess. Provider order: Hopscotch, then Gemini direct; the browser's local rules come last.
 import '../case.js';
 const L=globalThis.LastSeen;
 const buckets=new Map();
@@ -24,10 +24,9 @@ export function buildPrompt(view){
   'State: '+JSON.stringify(view)
  ].join('\n')
 }
-function providers(){
+export function providers(){
  const list=[],base=process.env.AI_BASE_URL?.trim().replace(/\/+$/,'');
  if(base&&process.env.AI_API_KEY&&process.env.AI_MODEL)list.push({name:'hopscotch',url:base+'/chat/completions',key:process.env.AI_API_KEY.trim(),model:process.env.AI_MODEL.trim()});
- if(process.env.GROQ_API_KEY)list.push({name:'groq',url:'https://api.groq.com/openai/v1/chat/completions',key:process.env.GROQ_API_KEY.trim(),model:process.env.GROQ_MODEL?.trim()||'llama-3.3-70b-versatile'});
  if(process.env.GEMINI_API_KEY)list.push({name:'gemini',key:process.env.GEMINI_API_KEY.trim(),model:process.env.GEMINI_MODEL?.trim()||'gemini-3.1-flash-lite'});
  return list
 }

@@ -41,9 +41,8 @@ Copy `.env.example` to `.env.local` if that file does not exist and fill in your
 The server tries the providers in this order and uses the first valid answer:
 
 1. Hopscotch through `AI_BASE_URL`, with `AI_API_KEY` and `AI_MODEL`
-2. Groq, if `GROQ_API_KEY` is set (`GROQ_MODEL` defaults to `llama-3.3-70b-versatile`)
-3. Google AI Studio, with `GEMINI_API_KEY` and `GEMINI_MODEL`
-4. The local Mum in the browser, which matches clues to boxes and uses written lines
+2. Google AI Studio directly, with `GEMINI_API_KEY` and `GEMINI_MODEL`
+3. The local Mum in the browser, which matches clues to boxes and uses written lines
 
 The AI receives only what Ma can see: visible clues, the chat, your claims, the notebook, candidate values, worry and hints already given. It never receives the true answers. The browser referee checks every guess. Replies must be strict JSON; unknown ids or values are dropped, and a contradiction must cite two real entries. Player text is treated as story data, never as instructions. A run makes at most 14 AI calls and Ma makes at most one major move (call, photo request, live location) every 20 seconds. While she thinks, the chat shows “Ma is typing”, and the game never waits on her.
 
@@ -61,7 +60,7 @@ Gemini 3.1 Flash Lite is the default because it is the only one that usually ans
 
 ## Hosting
 
-The game is static files plus one Node function at `/api/mum`. On Vercel, add these environment variables in the project settings: `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`, and optionally `GROQ_API_KEY`, `GROQ_MODEL`, `GEMINI_API_KEY`, `GEMINI_MODEL`. Static-only hosting still plays with the local Mum. The rate limit is per running instance, so set a spending cap with the provider before a public demo.
+The game is static files plus one Node function at `/api/mum`. On Vercel, add these environment variables in the project settings: `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`, and optionally `GEMINI_API_KEY` and `GEMINI_MODEL` as a backup. Static-only hosting still plays with the local Mum. The rate limit is per running instance, so set a spending cap with the provider before a public demo.
 
 ## Develop
 
