@@ -1,4 +1,6 @@
 'use strict';
+// LAST SEEN. The browser runs the day and referees Mum. Rules live in case.js (globalThis.LastSeen).
+const L=globalThis.LastSeen;
 const $=id=>document.getElementById(id), all=q=>Array.from(document.querySelectorAll(q));
 const paths={
  sun:'M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2',
@@ -19,7 +21,12 @@ const paths={
  food:'M2 18h20M4 15a8 8 0 1 1 16 0zM12 4v3',auto:'M4 11l2-6h12l2 6v7H4zm0 0h16m-13 4h1m8 0h1M6 18v2m12-2v2',
  market:'M3 9l2-5h14l2 5q0 5-6 2-3 3-6 0-6 3-6-2M5 13v7h14v-7m-9 7v-5h4v5',
  bolt:'M14 2 4 14h7l-1 8 10-13h-7z',palace:'M2 21h20M4 21V10l3-3 3 3v11m4 0V10l3-3 3 3v11M8 8l4-6 4 6m-5 7h2m-6-2v2m10-2v2',
- rewind:'M12 6 3 12l9 6zm9 0-9 6 9 6z'
+ rewind:'M12 6 3 12l9 6zm9 0-9 6 9 6z',
+ eye:'M2 12q10-13 20 0-10 13-20 0m13 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ secret:'M12 2 4 5v6c0 5 3.5 9.5 8 11 4.5-1.5 8-6 8-11V5z',
+ gift:'M3 8h18v5H3zM5 13v8h14v-8M12 8v13M12 8Q8 1 6 5q0 3 6 3m0 0q4-7 6-3 0 3-6 3',
+ book:'M5 3h12a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2zM5 17a2 2 0 0 1 2-2h12M9 7h6',
+ phone:'M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2'
 };
 function icon(n){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[n]+'"/></svg>'}
 all('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
@@ -31,10 +38,11 @@ const bg=n=>'url("'+asset(n)+'")';
 $('home').style.backgroundImage=bg('cover');$('ending').style.backgroundImage=bg('evening');document.querySelector('.girl').style.backgroundImage=bg('girl');
 const canvas=$('world'),ctx=canvas.getContext('2d'), clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function esc(s){return String(s).replace(/[&<>"']/g,ch=>'&#'+ch.charCodeAt(0)+';')}
-function fmt(m){const t=Math.floor(m);return (Math.floor(t/60)%12||12)+':'+String(t%60).padStart(2,'0')+(t>=720?' PM':' AM')}
+const fmt=L.fmt;
 function read(k){try{return localStorage.getItem('reach.'+k)}catch{return null}}
 function write(k,v){try{localStorage.setItem('reach.'+k,v)}catch{}}
 let mode='home',g,paused=false,sound=true,act=null,held=new Set(),ac,beat=0,last=performance.now(),W,H,camera,toastTimer,replay=null;
+const CLOCK_RATE=1.9; // game minutes per real second: 10:00 AM to 7:40 PM is about five minutes
 function tone(from,to,len,volume=.05,delay=0,wave='sine'){
  if(!sound||!ac||paused||document.hidden)return;
  const t=ac.currentTime+delay,o=ac.createOscillator(),v=ac.createGain();
@@ -43,46 +51,36 @@ function tone(from,to,len,volume=.05,delay=0,wave='sine'){
  o.connect(v);v.connect(ac.destination);o.start(t);o.stop(t+len+.02);
 }
 function audio(){try{if(!ac)ac=new AudioContext();if(ac.state==='suspended')ac.resume()}catch{}}
-function buzz(){tone(123,97,.21,.062,0,'triangle');tone(138,108,.23,.067,.25,'triangle');tone(819,815,.36,.037,.12);tone(1100,1050,.44,.04,.23);$('phone').animate([{translate:'0'},{translate:'-4px'},{translate:'3px'},{translate:'0'}],{duration:120,iterations:3})}
+function buzz(){if(g?.life<g?.silentUntil)return;tone(123,97,.21,.062,0,'triangle');tone(138,108,.23,.067,.25,'triangle');tone(819,815,.36,.037,.12);tone(1100,1050,.44,.04,.23);$('phone').animate([{translate:'0'},{translate:'-4px'},{translate:'3px'},{translate:'0'}],{duration:120,iterations:3})}
 function happy(){[440,554,659].forEach((n,i)=>tone(n,n,.37,.053,i*.075))}
-function toast(s){clearTimeout(toastTimer);$('toast').textContent=s;toastTimer=setTimeout(()=>$('toast').textContent='',2500)}
+function toast(s){clearTimeout(toastTimer);$('toast').textContent=s;toastTimer=setTimeout(()=>$('toast').textContent='',2800)}
 function page(id){for(const n of ['home','play','ending'])$(n).hidden=n!==id;held.clear()}
 $('sound').onclick=()=>{audio();sound=!sound;$('sound').innerHTML=icon(sound?'sound':'mute');if(sound)tone(470,660,.23)};
-const gems=['chai','mural','books','stepwell','roof','lake'];
+const gems=['palace','mural','books','stepwell','roof','lake'];
 const places={
- station:[269,917,'Jaipur Junction','train','Get off the train'],
- chai:[377,974,'Chai stall','cup','Pour a cup of chai'],
- breakfast:[537,1093,'Kachori stall','food','Get breakfast'],
- auto:[768,1074,'Auto stand','auto','Find your auto'],
- market:[969,722,'Johari Bazaar','market','Pick a gift for Ma'],
- charge:[811,551,'Charging point','bolt','Charge your phone'],
- palace:[628,614,'Hawa Mahal','palace','Frame Hawa Mahal'],
+ station:[269,917,'Jaipur Junction','train'],
+ chai:[377,974,'Chai stall','cup'],
+ breakfast:[537,1093,'Kachori stall','food'],
+ auto:[768,1074,'Auto stand','auto'],
+ market:[969,722,'Johari Bazaar','market'],
+ charge:[811,551,'Charging point','bolt'],
+ palace:[628,614,'Hawa Mahal','palace'],
  mural:[1093,704,'Peacock lane','camera'],
  books:[927,345,'Bookshop','camera'],
  stepwell:[187,735,'Stepwell','camera'],
  roof:[336,302,'Rooftop','camera'],
  lake:[1074,323,'Lakeside ghat','camera']
 };
-const stops=Object.fromEntries(Object.entries(places).map(([id,[x,y,name,ico,label]])=>[id,{id,x,y,name,ico,label}]));
-const tasks=['palace','station','charge','chai','breakfast','auto','market'];
-// Road events are sampled independently of the route. Only completed ones enter the diary.
+const stops=Object.fromEntries(Object.entries(places).map(([id,[x,y,name,ico]])=>[id,{id,x,y,name,ico}]));
+const sceneArt={station:'platform',chai:'chai',breakfast:'breakfast',auto:'rickshaw',market:'mural',charge:'city',palace:'palace',mural:'mural',books:'books',stepwell:'stepwell',roof:'roof',lake:'lake'};
+const noises={station:'train announcements',chai:'a chaiwala calling "garam chai"',breakfast:'oil sizzling in a kadhai',auto:'a crowd of auto horns',market:'shopkeepers bargaining',charge:'a shop radio',palace:'tour guides shouting',mural:'a street painter\'s radio',books:'pages turning in a hushed shop',stepwell:'echoes off stone steps',roof:'wind and pigeons',lake:'water slapping the ghat steps'};
+const giftPrices={bangles:120,dupatta:150,jhumkas:140,mug:90,juttis:130,ghewar:100};
+// Street encounters spring on the walk. Missing one costs time; a failed power bank silences the phone.
 const events={
- chai:{name:'Chai on the go',done:'Poured the chai',miss:'Spilt chai',seconds:8,cost:10,ico:'cup'},
- breakfast:{name:'The last kachori',done:'Had breakfast',miss:'Missed breakfast',seconds:14,cost:15,ico:'food'},
- auto:{name:'Your auto is here',done:'Matched the plate',miss:'Auto drove off',seconds:9,cost:20,ico:'auto'},
- market:{name:'A passing vendor',done:'A gift for Ma',miss:'Missed the vendor',seconds:15,cost:15,ico:'market'},
- charge:{name:'Borrow a power bank',done:'Charged the phone',miss:'Lost the charger',seconds:9,cost:10,ico:'bolt'},
- scooter:{name:'Scooter coming!',done:'Avoided a scooter',miss:'Stuck in traffic',seconds:6,cost:10,ico:'auto'}
+ charge:{name:'Borrow a power bank',miss:'Lost the power bank',seconds:9,cost:10,ico:'bolt'},
+ scooter:{name:'Scooter coming!',miss:'Stuck in traffic',seconds:6,cost:10,ico:'auto'}
 };
-function planTrip(){
- const food=pick(['chai','breakfast']),road=pick(['auto','scooter']),other=pick(['market','charge']);
- const spare=pick(Object.keys(events).filter(id=>![food,road,other].includes(id)));
- const order=shuffle([food,road,other,spare]);
- // Don't open two consecutive days with precisely the same encounter.
- if(order[0]===read('firstEvent'))[order[0],order[1]]=[order[1],order[0]];
- write('firstEvent',order[0]);return order
-}
-function strideUntilNext(){return 95+Math.random()*29}
+function strideUntilNext(){return 330+Math.random()*160}
 function drawTimer(){
  const secs=Math.ceil(act.left), n=$('rushCount');
  if(!n)return;
@@ -93,35 +91,26 @@ function drawTimer(){
  }
  $('rushFill').style.transform='scaleX('+clamp(act.left/act.limit,0,1)+')'
 }
+function rush(seconds,label,onTimeout){
+ Object.assign(act,{rush:true,limit:seconds,left:seconds,onTimeout});
+ panel.querySelector('.modalHead').innerHTML='<small>'+label+'</small><b id="rushCount"></b>';
+ panel.querySelector('.modalHead').insertAdjacentHTML('afterend','<div id="rush"><i id="rushFill"></i></div>');
+ panel.querySelector('.card').classList.add('rushCard');drawTimer()
+}
 function startEncounter(id){
  const info=events[id],path=g.path,goal=g.aim;
- g.deck=g.deck.filter(k=>k!==id);
- g.until=strideUntilNext();g.walk=false;
+ g.deck=g.deck.filter(k=>k!==id);g.until=strideUntilNext();g.walk=false;
  clearTimeout(toastTimer);$('toast').textContent='';
  if(document.activeElement===$('draft'))$('draft').blur();
- openGame(id);
- Object.assign(act,{rush:true,limit:info.seconds,left:info.seconds,path,goal});
- panel.querySelector('.modalHead').innerHTML='<small>On the way &nbsp; / &nbsp; +'+info.cost+' min if missed</small><b id="rushCount"></b>';
- panel.querySelector('.modalHead').insertAdjacentHTML('afterend','<div id="rush"><i id="rushFill"></i></div>');
- panel.querySelector('.card').classList.add('rushCard');
- logDay();drawTimer();tone(410,760,.18,.06);tone(590,940,.14,.05,.12);
+ openGame(id);Object.assign(act,{path,goal,encounter:true});
+ rush(info.seconds,'On the way &nbsp; / &nbsp; +'+info.cost+' min if missed',()=>resolveEncounter(false));
+ tone(410,760,.18,.06);tone(590,940,.14,.05,.12);
 }
 function resolveEncounter(won,message){
  const {id,path,goal}=act,info=events[id];
- g.history.push({id,won});g.lastEncounter=id;
- if(!won){g.clock+=info.cost;g.missedStops.add(id);message=info.miss+' · +'+info.cost+' min';tone(340,135,.38,.055)}
- closeCard();logDay();aim(goal);g.path=path;g.rest=1.35;
- if(won&&id==='auto'){
-  if(!g.path.length){aim('palace');g.path=[...g.guide]}
-  g.ride=true;g.rideLeft=76;g.rest=.6;tone(91,156,1.8,.045,0,'triangle')
- }
- toast(message);
- if(g.tab==='chat')thread();
- if(!won){
-  const memo=note('I put the phone down. Then I picked it up to see if you had called.',id==='auto'?'autos':'maze');
-  if(g.life-g.lastAI>5)requestMum('delay',memo)
- }else if(['breakfast','market'].includes(id))talkEvent(id);
- if(g.history.length===2&&!g.unread&&g.battery&&g.life>g.nextText-12)ping()
+ if(!won){g.clock+=info.cost;message=info.miss+' · +'+info.cost+' min';tone(340,135,.38,.055);if(id==='charge')silence()}
+ closeCard();aim(goal);g.path=path||[];g.rest=1.2;toast(message);logDay();
+ if(!won)note('I put the phone down. Then I picked it up to see if you had called.',id==='scooter'?'autos':'maze')
 }
 const lanes=[],nodes=[],edges=[];
 function road(coords){
@@ -162,7 +151,21 @@ function route(start,end){
  return arr;
 }
 function near(){const p=closest(g,Object.values(stops));return dist(p,g)<58?p:null}
-function next(){return g.done.has('palace')?'station':'palace'}
+// The plan: three secrets, a gift and the train. The player knows all of it. Mum must work it out.
+function goals(){
+ const r=g.run,t=r.truth,list=Object.keys(L.SECRETS).map(s=>({id:s,place:t[s].where,done:r.done.includes(s),title:L.SECRETS[s].title,detail:secretLine(s)}));
+ list.push({id:'gift',place:'market',done:r.done.includes('gift'),title:'A gift for Ma',detail:'Johari Bazaar'});
+ list.push({id:'train',place:'station',done:false,locked:!L.canBoard(r),title:'Catch the 7:40',detail:L.canBoard(r)?'Jaipur Junction, now!':'Unlocks after the other four'});
+ return list
+}
+function secretLine(s){
+ const t=g.run.truth[s],who=L.FRIENDS[t.who],at=L.PLACES[t.where],what=L.SECRETS[s].whats[t.what];
+ return s==='meet'?who+' at '+at+'. '+what+'.':s==='golgappa'?'With '+who+' at '+at+'. '+what+'.':'With '+who+' at '+at+'. '+what+'. After 4:45 PM.'
+}
+function nextGoal(){
+ const list=goals().filter(x=>!x.done&&!x.locked),now=list.filter(x=>x.id!=='sunset'||g.clock>=L.SUNSET-80);
+ return (now[0]||list[0]||{place:'station'}).place
+}
 function aim(id){g.aim=id;g.guide=route(g,stops[id]);g.lastGuide={x:g.x,y:g.y}}
 function go(id){if(mode!=='city'||act||g.ride)return;aim(id);g.path=[...g.guide];toast('Walking to '+stops[id].name)}
 function step(dt){
@@ -175,16 +178,16 @@ function step(dt){
  if(g.path.length){dx=g.path[0].x-g.x;dy=g.path[0].y-g.y}
  let len=Math.hypot(dx,dy);g.walk=false;
  if(len>.01){
- let v=Math.min(dt*(g.ride?135:72),g.path.length?len:1000);
+ let v=Math.min(dt*(g.ride?150:76),g.path.length?len:1000);
  const p={x:g.x+dx/len*v,y:g.y+dy/len*v},r=nearestRoad(p),d=dist(p,r),limit=23;
  if(d>limit){p.x=r.x+(p.x-r.x)*limit/d;p.y=r.y+(p.y-r.y)*limit/d}
  const moved=dist(g,p);g.walk=moved>.04;g.x=p.x;g.y=p.y;
- if(g.ride)g.rideLeft-=moved;else g.until-=moved;
+ if(!g.ride)g.until-=moved;
  g.dir=Math.abs(dx)>=Math.abs(dy)?(dx<0?'left':'right'):(dy>0?'down':'up');if(g.walk)g.stride+=v;
  }
- if(g.ride&&(!g.path.length||g.rideLeft<=0)){
-  g.ride=false;toast('Back on foot. Follow the teal trail.');talkEvent('ride');
- }else if(!g.ride&&!g.done.has('palace')&&g.deck.length&&g.until<=0&&g.battery>0){
+ if(g.ride&&!g.path.length){
+  g.ride=false;toast('Arrived at '+stops[g.aim].name+'. Press E.');logDay()
+ }else if(!g.ride&&g.deck.length&&g.until<=0&&g.battery>0&&!g.call){
   startEncounter(g.deck[0]);return
  }
  if(!g.lastGuide||dist(g,g.lastGuide)>15)aim(g.aim)
@@ -246,6 +249,8 @@ function object(n,x,y,h,flip=false){
  ctx.fillStyle='#3d241944';ctx.beginPath();ctx.ellipse(0,0,h*(n==='auto'||n==='scooter'?.42:.18),h*.065,0,0,Math.PI*2);ctx.fill();
  picture(n,-h/2,-h*.941,h,h);ctx.restore()
 }
+function placeDone(id){const list=goals().filter(x=>x.place===id&&x.id!=='train');return list.length>0&&list.every(x=>x.done)}
+function planHere(id){return goals().some(x=>x.place===id&&!x.done&&!x.locked&&x.id!=='train')}
 function city(){
  const t=g.life,z=Math.max(W/616,H/505),cw=W/z,ch=H/z,ox=clamp(g.x-cw*.5,0,1254-cw),oy=clamp(g.y-ch*.59,0,1254-ch);
  camera={ox,oy,z};ctx.save();ctx.scale(z,z);ctx.translate(-ox,-oy);
@@ -255,29 +260,27 @@ function city(){
  g.guide.forEach(p=>ctx.lineTo(p.x,p.y));ctx.stroke();ctx.restore()
  }
  for(const a of traffic){const p=trail(a.points,t*a.v+a.off);object(a.n,p.x,p.y,a.size,p.flip)}
- if(!g.done.has('auto'))object('auto',767,1061,57,true);
+ if(!g.ride)object('auto',767,1061,57,true);
  for(const [sx,sy] of [[375,960],[563,933],[405,970]]){
  for(let i=0;i<3;i++){let f=(t*.52+i/3)%1;ctx.strokeStyle='rgba(255,255,238,'+(1-f)*.85+')';ctx.lineWidth=2+f*3;ctx.beginPath();ctx.moveTo(sx+i*3,sy-40*f);ctx.quadraticCurveTo(sx-5+Math.sin(t*3)*6,sy-40*f-10,sx+4,sy-40*f-17);ctx.stroke()}
  }
  const nearby=near();g.clicks=[];
  for(const p of Object.values(stops)){
  if(p.x<ox-16||p.x>ox+cw+16||p.y<oy-16||p.y>oy+ch+56)continue;
- let hot=g.aim===p.id,close=nearby===p,done=g.done.has(p.id)||g.photos.has(p.id);
+ let hot=g.aim===p.id,close=nearby===p,done=placeDone(p.id),plan=planHere(p.id);
  let y=p.y-(close?88:50)+(hot?2*Math.sin(t*3):0),x=clamp(p.x,ox+61,ox+cw-61);
  y=Math.max(y,oy+43);
- ctx.save();ctx.beginPath();ctx.arc(p.x,p.y,hot?15+2*Math.sin(t*4):9,0,Math.PI*2);ctx.fillStyle=hot?'#ffb34480':'#ffebae8c';ctx.fill();ctx.strokeStyle=hot?'#98411b':'#584531a8';ctx.lineWidth=1.5;ctx.stroke();
+ ctx.save();ctx.beginPath();ctx.arc(p.x,p.y,hot?15+2*Math.sin(t*4):plan?12:9,0,Math.PI*2);ctx.fillStyle=hot?'#ffb34480':plan?'#ff8a6a80':'#ffebae8c';ctx.fill();ctx.strokeStyle=hot?'#98411b':'#584531a8';ctx.lineWidth=1.5;ctx.stroke();
  ctx.beginPath();ctx.moveTo(x,y+10);ctx.lineTo(p.x,p.y-8);ctx.strokeStyle='#4d281ba6';ctx.setLineDash([3,3]);ctx.stroke();ctx.restore();
- if(!done||hot||close||p.id==='charge'||p.id==='station'){
- label(x,y,(done?'✓ ':'')+p.name,hot||close,clamp(14/z,9.6,14.5));
+ label(x,y,(done?'✓ ':plan?'★ ':'')+p.name,hot||close,clamp(14/z,9.6,14.5));
  g.clicks.push({x,y,p});
- }
  }
  if(g.ride)object('auto',g.x,g.y,72,g.dir==='left');
  else{const ht=68;ctx.save();ctx.shadowColor='#36201677';ctx.shadowBlur=2;
  sprite(g.x,g.y,ht,g.walk?g.dir:'down',g.walk?Math.floor(g.stride/11)%4:0);ctx.restore()}
  ctx.restore();
  birds(t);
- if(g.clock>1005){ctx.fillStyle='rgba(220,92,20,'+clamp((g.clock-1005)/1200,0,.12)+')';ctx.fillRect(0,0,W,H)}
+ if(g.clock>L.SUNSET-40){ctx.fillStyle='rgba(220,92,20,'+clamp((g.clock-L.SUNSET+40)/600,0,.2)+')';ctx.fillRect(0,0,W,H)}
 }
 function canvasPoint(e,el){
  let r=el.getBoundingClientRect();
@@ -296,19 +299,16 @@ canvas.onpointerdown=e=>{
 };
 const journal=$('quests'),app=$('app');
 function logDay(){
- const goal=next(),heading=goal==='palace'?'Reach Hawa Mahal':'Catch the train';
- const rows=g.history.slice(-4).map(({id,won})=>'<div class="quest '+(won?'done':'lost')+'"><i>'+icon(won?'check':'clock')+'</i><span>'+(won?events[id].done:events[id].miss)+'</span></div>').join('');
- const current=act?.rush?'<div class="quest now"><i>'+icon(events[act.id].ico)+'</i><span>'+events[act.id].name+'</span></div>':'';
- const prompt=mode==='intro'?'Your first solo trip.':goal==='palace'?'Follow the teal trail or tap the postcard to walk.':'The last train leaves at 7:40.';
- journal.innerHTML='<button class="postcard" data-go="'+goal+'"><img alt="" src="'+asset(goal==='palace'?'palace':'platform')+'"><span>'+icon('pin')+heading+'</span></button><div class="dayLog">'+current+(rows||(!current?'<p>'+prompt+'</p>':''))+'</div>';
- $('count').textContent=gems.filter(k=>g.photos.has(k)).length+' / 6';
- $('photos').innerHTML=gems.map(n=>'<span title="'+stops[n].name+'" style="'+(g.photos.has(n)?'background-image:'+bg(n).replaceAll('"',"'"):'')+'">'+(g.photos.has(n)?'':icon('camera'))+'</span>').join('');
+ if(!g)return;
+ journal.innerHTML='<div class="plan">'+goals().map(x=>'<button class="quest '+(x.done?'done':x.locked?'locked':g.aim===x.place?'current':'')+'" data-go="'+x.place+'"><i>'+icon(x.done?'check':x.locked?'lock':x.id==='gift'?'gift':x.id==='train'?'train':'secret')+'</i><span><b>'+x.title+'</b><small>'+esc(x.detail)+'</small></span></button>').join('')+'</div>';
+ const seen=g.run.clues.filter(c=>c.visible).length;
+ $('seen').innerHTML=icon('eye')+'<span>Ma can see <b>'+seen+'</b> clue'+(seen===1?'':'s')+'</span>';
 }
 function updateHud(){
- const low=g.battery<15,clock=fmt(g.clock),power=Math.ceil(g.battery)+'%',w=Math.floor(g.worry);
+ const r=g.run,low=g.battery<15,clock=fmt(g.clock),power=Math.ceil(g.battery)+'%',w=Math.floor(r.worry);
  $('clock').textContent=clock;$('wallet').textContent='₹'+g.cash;$('battery').textContent=power;
- $('power').classList.toggle('low',low);$('miniTime').textContent=clock;$('miniPower').textContent=power;
- $('worryNum').textContent=w+'%';$('meter').firstElementChild.style.width=w+'%';
+ $('power').classList.toggle('low',low);$('miniTime').textContent=clock;$('miniPower').textContent=g.life<g.silentUntil?'Silent':power;
+ $('worryNum').textContent=w+'%'+(r.hits?' · 1 strike':'');$('meter').firstElementChild.style.width=w+'%';
  $('shade').style.opacity=clamp((w-20)/82,0,.89);
  const face=$('mface');if(face)face.style.backgroundImage=bg(w>=78?'angry':w>=37?'worried':g.goodUntil>g.life?'relieved':'calm');
  const dot=$('dot');if(dot){dot.style.left=g.x/12.54+'%';dot.style.top=g.y/12.54+'%';const pin=$('goal');pin.style.left=stops[g.aim].x/12.54+'%';pin.style.top=stops[g.aim].y/12.54+'%'}
@@ -321,34 +321,30 @@ function updateHud(){
  else hint='Leaving the station…'
  }else if(mode==='city'&&!act){
  if(g.ride)hint='In the auto';
- else if(p?.id==='station'&&!g.done.has('palace'))hint=icon('pin')+' Follow the trail to Hawa Mahal';
- else if(p){hint='<kbd>E</kbd> '+(p.id==='station'?'Train home':p.id==='palace'?'Hawa Mahal':p.name);active=true}
+ else if(p){hint='<kbd>E</kbd> '+p.name+(planHere(p.id)?' · plan here':'');active=true}
  else hint=icon('pin')+stops[g.aim].name+' · '+Math.ceil(dist(g,stops[g.aim])*.6)+' m'
  }
  if(g.hint!==hint){$('hint').innerHTML=hint;g.hint=hint;$('hint').className=!hint?'empty':active?'active':''}
 }
 function person(text,me=false,photo=null){
- g.messages.push({text,me,photo,time:fmt(g.clock),at:g.life});
+ g.messages.push({id:'m'+(g.messages.length+1),text,me,photo,time:fmt(g.clock),at:g.life});
  if(!me){if(!g.unread)g.since=g.life;g.unread++;buzz()}
  if(g.tab==='chat')thread();dock();
 }
 function thread(){
  const th=$('thread');if(!th)return;
- th.innerHTML='<span class="daytag">Today</span>'+g.messages.map(m=>'<div class="bubble '+(m.me?'me':'')+'">'+(m.photo?'<img src="'+asset(m.photo)+'" alt="Photo of '+stops[m.photo].name+'">':'')+esc(m.text)+'<time>'+m.time+(m.me?' ✓✓':'')+'</time></div>').join('');
+ th.innerHTML='<span class="daytag">Today</span>'+g.messages.map(m=>'<div class="bubble '+(m.me?'me':'')+'">'+(m.photo?'<img src="'+asset(m.photo)+'" alt="Photo sent to Mum">':'')+esc(m.text)+'<time>'+m.time+(m.me?' ✓✓':'')+'</time></div>').join('');
  th.scrollTop=th.scrollHeight;
  $('quick').textContent=quickText();
- $('instruction').textContent=mode==='intro'&&!g.reached?'Press Space to send':g.unread?'Space · Quick reply':'';
+ $('instruction').textContent=mode==='intro'&&!g.reached?'Press Space to send':g.life<g.silentUntil?'Phone silenced':g.unread?'Space · Quick reply':'';
 }
 function quickText(){
  if(!g.reached)return 'Reached, Ma! I’m safe.';
  if(g.ride)return 'In the auto. I checked the plate.';
- if(g.done.has('palace'))return 'Heading back now, Ma.';
- if(g.lastEncounter==='market'&&g.gift)return 'Got you a little something!';
- if(g.lastEncounter==='auto'&&g.done.has('auto'))return 'Got out of the auto safely.';
- if(g.lastEncounter==='breakfast'&&g.done.has('breakfast'))return 'I ate, Ma. Kachori!';
- if(g.lastEncounter==='chai'&&g.done.has('chai'))return 'Just stopped for chai.';
- if(g.lastEncounter==='charge'&&g.done.has('charge'))return 'Found a charger!';
- return 'All good, Ma. I’m exploring.';
+ if(L.canBoard(g.run))return 'Heading to the station now, Ma.';
+ if(g.ate&&!g.saidAte)return 'I ate, Ma. Kachori!';
+ if(near())return 'At '+near().name+', Ma. All good.';
+ return 'All good, Ma. Just exploring.';
 }
 function dock(){
  all('[data-tab]').forEach(btn=>{
@@ -363,80 +359,77 @@ function openTab(name){
  if(!g.battery&&name!=='map'){flat();return}
  g.tab=name;dock();
  if(name==='chat'){
- app.innerHTML='<div class="contact"><span id="mface" class="avatar"></span><div><h3>Mum</h3><small>At home</small></div></div><div id="thread" class="thread" aria-live="polite"></div><div class="reply"><div id="instruction" class="prompt"></div><button id="quick"></button><form id="compose"><input id="draft" aria-label="Type a message to Mum" placeholder="Message Mum…" maxlength="120" autocomplete="off"><button aria-label="Send message">'+icon('send')+'</button></form></div>';
+ app.innerHTML='<div class="contact"><span id="mface" class="avatar"></span><div><h3>Mum</h3><small id="mstatus">At home</small></div></div><div id="thread" class="thread" aria-live="polite"></div><div class="reply"><div id="instruction" class="prompt"></div><button id="quick"></button><form id="compose"><input id="draft" aria-label="Type a message to Mum" placeholder="Message Mum…" maxlength="120" autocomplete="off"><button aria-label="Send message">'+icon('send')+'</button></form></div>';
  $('draft').value=g.draft||'';$('draft').oninput=e=>g.draft=e.target.value;
  $('compose').onsubmit=e=>{e.preventDefault();reply()};$('quick').onclick=()=>reply(quickText());thread()
  }else if(name==='map'){
- app.innerHTML='<div class="contact">'+icon('map')+'<h3>Jaipur</h3></div><div class="phonePanel"><div id="miniMap"><img src="'+asset('city')+'" alt="Jaipur map"><i id="dot"></i><i id="goal"></i></div><p>Blue is you. Tap a stop to walk there.</p>'+[...tasks,...gems.slice(1)].map(k=>'<button class="choice" data-go="'+k+'"><b>'+(g.done.has(k)||g.photos.has(k)?'✓':'›')+'</b>'+stops[k].name+'</button>').join('')+'</div>';
+ app.innerHTML='<div class="contact">'+icon('map')+'<h3>Jaipur</h3></div><div class="phonePanel"><div id="miniMap"><img src="'+asset('city')+'" alt="Jaipur map"><i id="dot"></i><i id="goal"></i></div><p>Blue is you. Tap a stop to walk there.</p>'+Object.keys(stops).map(k=>'<button class="choice" data-go="'+k+'"><b>'+(placeDone(k)?'✓':planHere(k)?'★':'›')+'</b>'+stops[k].name+'</button>').join('')+'</div>';
  $('miniMap').onclick=e=>{const [x,y]=canvasPoint(e,$('miniMap'));go(closest({x:x*1254,y:y*1254},Object.values(stops)).id)}
  }else if(name==='camera'){
- const p=photoSpot();
- app.innerHTML='<div class="contact">'+icon('camera')+'<h3>Camera</h3></div><div class="phonePanel" id="photoBody"><div id="finder"></div><button class="wide" data-action="snap">Take photo · 3%</button><button class="wide" data-action="album">My photos</button><p>Find six hidden views. Tap any place below to walk there.</p>'+gems.map(k=>'<button class="choice" data-go="'+k+'">'+stops[k].name+'<b>'+(g.photos.has(k)?'✓':'›')+'</b></button>').join('')+'</div>';updateFinder(true)
+ app.innerHTML='<div class="contact">'+icon('camera')+'<h3>Camera</h3></div><div class="phonePanel" id="photoBody"><div id="finder"></div><button class="wide" data-action="snap">Take a photo here · 3%</button><p>Ma loves photos. She also reads every corner of them. Crop before you send.</p>'+gems.map(k=>'<button class="choice" data-go="'+k+'">'+stops[k].name+'<b>›</b></button>').join('')+'</div>';updateFinder(true)
  }else{
  app.innerHTML='<div class="contact">'+icon('leaf')+'<h3>Battery</h3></div><div class="phonePanel"><h3>'+Math.ceil(g.battery)+'% left</h3><p>Battery saver halves background drain. Messages and photos still use power.</p><button class="wide" id="saver">'+(g.saver?'Turn saver off':'Turn saver on')+'</button><button class="wide" data-go="charge">Find a charger</button></div>';
  $('saver').onclick=()=>{g.saver=!g.saver;openTab('save');tone(435,655,.2)}
  }
  updateHud();
 }
-function flat(){g.tab='off';dock();app.innerHTML='<div class="phonePanel"><h3>Phone flat</h3><p>Mum can’t reach you. Follow the road to the charging point beside the palace.</p><button class="wide" data-go="charge">Walk to the charger</button></div>';if(mode==='city')aim('charge')}
+function flat(){g.tab='off';dock();app.innerHTML='<div class="phonePanel"><h3>Phone flat</h3><p>Mum can’t reach you, and every silent minute counts. Follow the road to the charging point.</p><button class="wide" data-go="charge">Walk to the charger</button></div>';if(mode==='city')aim('charge')}
 function usePower(n){g.battery=Math.max(0,g.battery-n);if(!g.battery&&g.tab!=='off')flat()}
-function photoSpot(){return closest(g,[...gems,'palace'].map(k=>stops[k]))}
 function updateFinder(force=false){
- if(!$('finder'))return;const p=photoSpot(),id=dist(g,p)<62?p.id:'';
+ if(!$('finder'))return;const p=closest(g,Object.values(stops)),id=dist(g,p)<75?p.id:'';
  if(!force&&g.finder===id)return;g.finder=id;
- $('finder').innerHTML=id?'<img alt="Viewfinder" src="'+asset(id)+'"><p>'+p.name+'</p>':'<p>Walk closer to a photo spot.</p>';
+ $('finder').innerHTML='<img alt="Viewfinder" src="'+asset(sceneArt[id]||'city')+'"><p>'+(id?p.name:'A Jaipur street')+'</p>';
 }
+// Worry goes through the referee so the urgent call and the double strike are handled in one place.
+function bump(d){
+ if(!g||mode==='ending'||mode==='home')return;
+ const r=L.setWorry(g.run,g.run.worry+d);
+ if(r==='call')urgentCall();
+ if(g.run.over)finish(g.run.over)
+}
+function silence(){g.silentUntil=g.life+20;bump(15);toast('Short circuit. Your phone went silent for 20 seconds.')}
 function reply(text){
  if(paused||!g||!['intro','city'].includes(mode))return;
  if(mode==='intro'&&(g.intro<4.82||g.reached))return;
  if(g.battery<=0){flat();return}
+ if(g.life<g.silentUntil){toast('Your phone is silent for a few more seconds.');return}
  if(g.tab!=='chat')openTab('chat');
- const content=text||g.draft.trim()||quickText();
+ const typed=!text&&g.draft.trim(),content=text||typed||quickText();
  if(g.life-g.lastReply<1.2)return;
+ if(!g.unread&&g.messages.at(-1)?.text===content){toast('You just sent that. Give Ma a moment.');return}
  const wait=g.unread?g.life-g.since:0;
- if(g.unread||g.messages.at(-1)?.text!==content){
  g.silence=Math.max(wait,g.silence);g.lastReply=g.life;g.draft='';$('draft').value='';$('draft').blur();
- g.worry=Math.max(3,g.worry-(g.unread?32:7));g.unread=0;g.goodUntil=g.life+6;
- g.reached=true;person(content,true);tone(510,820,.16);usePower(1);g.nextText=Math.max(g.nextText,g.life+13);
- if(mode==='intro'){g.exitTime=g.intro+.35;g.done.add('station');logDay();aim('palace');g.firstReply=content}
- else if(g.messages.length<36&&g.life-g.lastAI>11)requestMum('reply');
- }else toast('You just sent that. Give Ma a moment.')
+ // Quick replies help less each time. Typed replies get judged by Mum herself.
+ const quick=!typed,relief=quick?Math.round(22*Math.pow(.7,g.run.quick)):14;if(quick)g.run.quick++;
+ if(content.startsWith('I ate'))g.saidAte=true;
+ bump(-(g.unread?relief:relief/3));
+ g.unread=0;g.goodUntil=g.life+6;g.reached=true;person(content,true);tone(510,820,.16);usePower(1);g.nextText=Math.max(g.nextText,g.life+13);
+ if(mode==='intro'){g.exitTime=g.intro+.35;logDay();g.firstReply=content}
+ else if(g.messages.length<60&&g.life-g.lastAI>11)requestMum('reply');
 }
 function note(t,kind){
- const draft={time:fmt(g.clock),kind,text:t,unread:g.unread,worry:Math.round(g.worry),last:g.messages.filter(m=>m.me).at(-1)?.text||'',lastTime:g.messages.filter(m=>m.me).at(-1)?.time||'',lastFrom:g.messages.filter(m=>!m.me).at(-1)?.text||'',at:g.life};
+ const draft={time:fmt(g.clock),kind,text:t,unread:g.unread,worry:Math.round(g.run.worry),last:g.messages.filter(m=>m.me).at(-1)?.text||'',lastTime:g.messages.filter(m=>m.me).at(-1)?.time||'',lastFrom:g.messages.filter(m=>!m.me).at(-1)?.text||'',at:g.life};
  g.memories.push(draft);return draft
 }
 const fallbacks=[
- 'How is Jaipur, beta?', 'Is it very hot there?', 'Send me one picture when you can?', 'Is it crowded there?', 'Have you checked your battery?', 'I saved some dinner for you.', 'Did you get a seat?', 'I’m keeping the light on.'
+ 'How is Jaipur, beta?', 'Is it very hot there?', 'Send me one picture when you can?', 'Who all are you with?', 'Have you checked your battery?', 'Remember, no street food. You have a cold.', 'Where are you right now exactly?', 'I’m keeping the light on.'
 ];
 function ping(){
  const timeout=g.unread&&g.life-g.since>27;
- const line=timeout?['One dot is enough, beta.','Call when you can?','Just checking. You okay?'][g.pings%3]:
- g.pending||(!g.done.has('breakfast')&&g.pings===0?fallbacks[0]:fallbacks[(g.pings+2)%fallbacks.length]);
+ const line=timeout?['One dot is enough, beta.','Call when you can?','Just checking. You okay?'][g.pings%3]:g.pending||fallbacks[g.pings%fallbacks.length];
  g.pending='';person(line);g.pings++;g.nextText=g.life+22+Math.random()*8;
- if(timeout)note('I keep checking the clock. Did the station swallow you up?',g.done.has('auto')?'pigeon':'maze')
+ if(timeout)note('I keep checking the clock. Did the station swallow you up?','maze')
 }
-function talkEvent(event){
- const drafts={
- breakfast:['I was about to ask if you ate. Then I remembered you packed your own bag.','maze'],
- ride:['I almost asked for the driver’s number. You already know what to check.','autos'],
- market:['I saw a yellow kurta today. I still buy things in your size first.','pigeon'],
- palace:['I wanted to be there when you saw it for the first time.','wrongtrain']
- };
- const [line,kind]=drafts[event],memo=note(line,kind);
- if(g.unread)g.silence=Math.max(g.silence,g.life-g.since);
- const instant={breakfast:'Had something to eat, beta?',ride:'Got there okay?',market:'Did you find anything nice?',palace:'Are you heading back soon?'};
- if(!g.unread&&g.battery){
-  if(g.ai&&g.online&&!g.offline&&g.calls<8){
-   g.pending=instant[event];g.nextText=g.life+5
-  }else{person(g.pending||instant[event]);g.pending='';g.nextText=g.life+22}
- }
- requestMum(event,memo)
+// A clue Mum can now see. The notebook and her brain pick it up from here.
+function seen(c){
+ toast('👁 Ma can see this now: '+c.source);logDay();
+ tone(260,190,.25,.04,0,'triangle')
 }
+function leave(spec){const c=L.addClue(g.run,{...spec,at:g.clock});seen(c);return c}
 async function requestMum(event,memo){
  if(!g.online||g.calls>=8||(g.calls>=4&&!memo)||location.protocol==='file:')return;
  const owner=g;g.calls++;g.lastAI=g.life;const index=g.calls;
- const payload={event,lastVisit:g.lastVisit,missed:[...g.missedStops],shared:g.shared,choices:[...g.done],photos:[...g.photos],worry:Math.round(g.worry),silentFor:Math.floor(g.unread?g.life-g.since:g.silence),battery:Math.ceil(g.battery),gift:g.gift,replies:g.messages.slice(-9).map(m=>[m.me?'daughter':'mum',m.text])};
+ const payload={event,missed:[],shared:g.shared,choices:[...g.done],photos:[],worry:Math.round(g.run.worry),silentFor:Math.floor(g.unread?g.life-g.since:g.silence),battery:Math.ceil(g.battery),gift:g.gift?L.GIFTS[g.gift]:'',replies:g.messages.slice(-9).map(m=>[m.me?'daughter':'mum',m.text])};
  try{
  const r=await fetch('./api/mum',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(9800)});
  if(g!==owner)return;if(!r.ok){if([404,503].includes(r.status))g.online=false;throw Error('Offline')}
@@ -444,7 +437,6 @@ async function requestMum(event,memo){
  g.ai=true;g.provider=data.provider==='gemini'?'Gemini':'AI gateway';g.offline=false;
  if(index>=g.lastResponse){
  g.lastResponse=index;g.pending=data.message;
- if(!g.wish&&!g.done.has('palace')&&gems.includes(data.wish)&&!g.photos.has(data.wish))setWish(data.wish);
  if(!g.unread&&mode==='city')g.nextText=Math.min(g.nextText,g.life+(event==='arrival'?3:1.75))
  }
  if(memo){memo.text=data.draft;memo.kind=data.dream;memo.generated=true}
@@ -456,117 +448,168 @@ function aiStatus(){
  if(g.offline)return 'Offline story · AI unavailable';
  return g.ai?'Live AI connected · '+g.provider:g.calls?'Waiting for AI':'AI starts after your first reply'
 }
-function setWish(id){
- g.wish=id;
- const btn=$('wish');btn.hidden=false;btn.dataset.go=id;btn.textContent='Ma would love a photo · '+stops[id].name+' ›'
-}
-function begin(){
- $('wish').hidden=true;$('wish').disabled=false;
- audio();paused=false;act=null;mode='intro';page('play');$('paused').hidden=true;$('activity').hidden=true;$('toast').textContent='';
- g={deck:planTrip(),until:strideUntilNext(),rest:0,history:[],missedStops:new Set(),intro:0,life:0,clock:540,cash:250,battery:41,worry:13,reached:false,exitTime:Infinity,since:0,unread:0,pings:0,nextText:20,lastReply:-20,lastAI:-30,online:true,calls:0,lastResponse:0,ai:false,silence:0,
- x:269,y:917,dir:'down',stride:0,path:[],walk:false,ride:false,aim:'station',guide:[],clicks:[],draft:'',messages:[],memories:[],photos:new Set(),done:new Set(),gift:'',saver:false,tab:'chat',goodUntil:-1,arrived:false};
- try{const prev=JSON.parse(read('lastDay'));if(prev)g.lastVisit=prev.gift||'A previous trip to Jaipur'}catch{}
+function begin(kind){
+ kind=kind||g?.run?.mode||'daily';
+ audio();paused=false;act=null;mode='intro';page('play');$('paused').hidden=true;$('activity').hidden=true;$('call').hidden=true;$('toast').textContent='';
+ const run=L.newRun(kind==='daily'?L.istDate():L.freeSeed(),kind);
+ g={run,deck:L.shuffle(['scooter','charge'],Math.random),until:strideUntilNext(),rest:0,intro:0,life:0,clock:L.START,cash:300,battery:48,reached:false,exitTime:Infinity,since:0,unread:0,pings:0,nextText:20,lastReply:-20,lastAI:-30,online:true,calls:0,lastResponse:0,ai:false,silence:0,silentUntil:-1,
+ x:269,y:917,dir:'down',stride:0,path:[],walk:false,ride:false,aim:'station',guide:[],clicks:[],draft:'',messages:[],memories:[],done:new Set(),gift:'',saver:false,tab:'chat',goodUntil:-1,arrived:false,friend:null,call:null,shared:null,ate:false};
  logDay();openTab('chat');resize();beat=0;last=performance.now();
  tone(374,360,1.3,.045);tone(458,448,1.28,.035);
  for(let i=0;i<12;i++)tone(85,42,.22,.092-i*.005,i*.22,'triangle');
 }
-$('start').onclick=begin;
+$('start').onclick=()=>begin('daily');
 function leaveStation(){
- mode='city';aim('palace');logDay();g.nextText=g.life+10;g.lastGuide=null;
+ mode='city';aim(nextGoal());logDay();g.nextText=g.life+10;g.lastGuide=null;
  note('I nearly got on that train with you. Did you see me wave?','maze');
- requestMum('arrival',g.memories[0]);toast('Walk with WASD or tap a place. Follow the teal trail.');
+ requestMum('arrival',g.memories[0]);toast('Your secret plan is on the left. Walk with WASD or tap a place.');
 }
 function pause(){
  if(!['city','intro'].includes(mode))return;
  held.clear();paused=!paused;$('paused').hidden=!paused;last=performance.now();
  if(!paused)return;
- $('paused').innerHTML='<div class="card"><small>Level 01 · Jaipur</small><h2>A little breather</h2><p>Follow the teal trail or tap your destination to walk. Press E at a stop. Keep Mum updated and catch the 7:40 train.</p><button class="wide" data-action="resume">Keep exploring</button><button class="wide" data-action="restart">Restart the day</button><button class="wide" data-action="home">Title screen</button><h3>02 &nbsp; Bazaar at Dusk · Locked</h3><h3>03 &nbsp; Last Train · Night, bad network · Locked</h3><div class="status" id="aiStatus">'+aiStatus()+'</div></div>'
+ $('paused').innerHTML='<div class="card"><small>'+(g.run.mode==='daily'?'Daily Case · '+g.run.seed:'Free Play')+'</small><h2>A little breather</h2><p>Do all three secret plans and buy Ma a gift, then catch the 7:40. Every UPI alert, photo and call can give you away. Keep Ma calm and her notebook empty.</p><button class="wide" data-action="resume">Keep going</button><button class="wide" data-action="restart">Restart the day</button><button class="wide" data-action="home">Title screen</button><div class="status" id="aiStatus">'+aiStatus()+'</div></div>'
 }
 $('pause').onclick=pause;
 const panel=$('activity');
 function closeCard(){panel.hidden=true;act=null;held.clear();canvas.focus()}
-function card(id,title,html,sub='First Yes · Jaipur'){
+function card(id,title,html,sub='Jaipur'){
  held.clear();g.path=[];act={id,t:0,pos:0};panel.hidden=false;panel.innerHTML='<div class="card"><div class="modalHead"><small>'+sub+'</small><button aria-label="Close" data-action="close">'+icon('x')+'</button></div><h2>'+title+'</h2>'+html+'<div class="feedback" role="status" id="feedback"></div></div>';
 }
 function fail(txt){if($('feedback'))$('feedback').textContent=txt;tone(200,103,.22,.04)}
-function wide(action,txt){return '<button class="wide" data-action="'+action+'">'+txt+'</button>'}
-function scene(n){return '<img class="scene" src="'+asset(n)+'" alt="">'} 
+function wide(action,txt,v=''){return '<button class="wide" data-action="'+action+'"'+(v?' data-v="'+v+'"':'')+'>'+txt+'</button>'}
+function scene(n){return '<img class="scene" src="'+asset(n)+'" alt="">'}
 function bar(a,b){return '<div class="balance"><i class="zone" style="left:'+a+'%;width:'+(b-a)+'%"></i><i class="needle"></i></div>'}
-function finishTask(id,price,minutes,message){
- g.cash-=price;g.clock+=minutes;g.done.add(id);happy();
- if(act?.rush)return resolveEncounter(true,message);
- closeCard();logDay();aim(next());toast(message);if(g.tab==='chat')thread();
- if(id==='palace')talkEvent(id);
-}
-function pick(a){return a[Math.floor(Math.random()*a.length)]}
-function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function interact(p){
  if(act||paused||g.ride||mode!=='city')return;
  p=p||near();if(!p){go(g.aim);return}
- const id=p.id;
- if(id==='station'){
- if(!g.done.has('palace')){go('palace');return}
- return headHome()
+ const opts=actions(p.id);
+ if(opts.length===1)return opts[0].fn();
+ card('menu',p.name,'<div class="menu">'+opts.map((o,i)=>'<button class="wide'+(o.plan?' plan':'')+'" data-action="pick" data-v="'+i+'">'+icon(o.ico)+'<span>'+o.label+'</span></button>').join('')+'</div>',planHere(p.id)?'Part of your secret plan':'Jaipur');
+ act.opts=opts
+}
+function actions(id){
+ const r=g.run,out=[];
+ for(const s of Object.keys(L.SECRETS))if(r.truth[s].where===id&&!r.done.includes(s))out.push({label:L.SECRETS[s].title+' with '+L.FRIENDS[r.truth[s].who],ico:'secret',plan:true,fn:()=>secretGame(s)});
+ if(id==='market'&&!r.done.includes('gift'))out.push({label:'Pick a gift for Ma',ico:'gift',plan:true,fn:giftShop});
+ if(id==='station')out.push({label:L.canBoard(r)?'Board the 7:40':'Train home · locked',ico:'train',plan:L.canBoard(r),fn:lastTrain});
+ if(id==='chai')out.push({label:'Chai · ₹15',ico:'cup',fn:chaiGame});
+ if(id==='breakfast'&&!g.ate)out.push({label:'Kachori breakfast · ₹35',ico:'food',fn:breakfastGame});
+ if(id==='auto')out.push({label:'Take an auto · ₹60',ico:'auto',fn:autoGame});
+ if(id==='charge')out.push({label:'Charge your phone',ico:'bolt',fn:()=>openGame('charge')});
+ if(id!=='station'&&id!=='charge')out.push({label:'Take a photo for Ma',ico:'camera',fn:()=>photoGame(id)});
+ return out
+}
+// Secret plans. Each one is done at its place and always leaves a soft clue.
+function secretGame(s){
+ const t=g.run.truth[s],who=L.FRIENDS[t.who],what=L.SECRETS[s].whats[t.what],sub='Secret plan &nbsp; / &nbsp; '+L.PLACES[t.where];
+ if(s==='meet'){
+  card('meet',who+' is here!',scene(sceneArt[t.where])+'<p>'+who+', '+esc(L.FRIEND_NOTES[t.who])+'. Ma must never know. <b>'+what+'.</b> Press E when the marker hits the green.</p>'+bar(36,62)+wide('hit','Now! &nbsp;[E]'),sub);act.secret=s
+ }else if(s==='golgappa'){
+  const price=t.what==='twelve'?60:40;
+  pay({title:'Golgappas with '+who,html:scene('breakfast')+'<p>You have a cold. Ma said no street food. '+who+' already ordered: <b>'+what+'</b>.</p>',sub,price,coins:true,vendor:'Sharma Chaat Corner',item:t.what==='twelve'?'a full plate of golgappas':'golgappas',
+   supports:[...L.whereSupports(t.where),{secret:'golgappa',slot:'what',values:price===60?['twelve']:['spicy','icy']}],then:()=>completeSecret('golgappa','Sniff. Totally worth it.')})
+ }else if(g.clock<L.SUNSET){
+  card('wait','Too early for sunset',scene(sceneArt[t.where])+'<p>'+who+' is on the way. The sun sets around 5:40 PM. Waiting here makes the afternoon fly, and Ma waits too.</p>'+wide('wait','Wait here for sunset')+'<button class="quiet" data-action="close">Come back later</button>',sub)
+ }else{
+  card('sunset','Sunset with '+who,scene(sceneArt[t.where])+'<p><b>'+what+'.</b> Stay until the sun touches the roofs. Ma may text while you wait.</p><div class="balance"><i class="fill" id="sunFill"></i></div>'+wide('stay','Stay for sunset'),sub);act.secret=s
  }
- if(id==='charge'){g.deck=g.deck.filter(k=>k!=='charge');return openGame(id)}
- if(gems.includes(id)&&(id!=='chai'||g.done.has(id)||g.missedStops.has(id)))return cameraGame(id);
- if(id==='palace')return g.done.has(id)?headHome():cameraGame(id);
- if(g.done.has(id)||g.missedStops.has(id)){toast('Back on the road. Hawa Mahal is waiting.');aim(next());return}
- startEncounter(id)
+}
+function completeSecret(s,msg){
+ L.complete(g.run,s);
+ g.friend={who:g.run.truth[s].who,secret:s,until:g.life+45};
+ closeCard();happy();toast(msg);
+ const c=L.secretClue(g.run,s,g.clock);
+ setTimeout(()=>{if(g&&mode==='city')seen(c)},1600);
+ aim(nextGoal());logDay();
+ note(s==='sunset'?'The sky went orange here too. I wondered if you were looking at it.':'I heard you laugh in my head today. It sounded like you were not alone.',s==='meet'?'pigeon':s==='golgappa'?'autos':'wrongtrain')
+}
+// Paying: cash keeps it quiet, UPI is instant but the family account pings Ma.
+function pay(o){
+ card('pay',o.title,(o.html||'')+'<p>'+esc(o.item[0].toUpperCase()+o.item.slice(1))+' · <b>₹'+o.price+'</b>. You have ₹'+g.cash+' in cash.</p>'+(g.cash>=o.price?wide('cash',o.coins?'Pay exact cash':'Pay ₹'+o.price+' cash'):'<button class="wide" disabled>Not enough cash</button>')+wide('upi','Pay by UPI · Ma gets the alert')+'<button class="quiet" data-action="close">Not now</button>',o.sub||'Jaipur');
+ act.pay=o
+}
+function paid(o,method){
+ closeCard();tone(672,812,.1);
+ if(method==='upi')leave({source:'UPI alert',text:'Paid ₹'+o.price+' to '+o.vendor+' for '+o.item+'.',supports:o.supports});
+ o.then(method)
+}
+function coins(o){
+ card('coins',o.title,'<p>Pay exactly ₹'+o.price+' with the coins and notes below.</p><div class="plate" id="paid">₹0 / ₹'+o.price+'</div><div class="flex">'+[5,10,20,50].map(c=>'<button data-action="coin" data-v="'+c+'">₹'+c+'</button>').join('')+'</div><button class="quiet" data-action="resetCash">Start over</button>',o.sub||'Cash');
+ Object.assign(act,{total:o.price,paid:0,pay:o})
+}
+function chaiGame(){card('chai','Just the right pour',scene('chai')+'<p>Press E when the line hits green. Don’t spill. Ma notices stains.</p>'+bar(40,65)+wide('pour','Pour chai · ₹15 &nbsp; [E]'),'Chai stall')}
+function breakfastGame(){
+ pay({title:'Kachori breakfast',html:scene('breakfast'),price:35,coins:true,vendor:'Rawat Kachori',item:'2 pyaaz kachori and chai',sub:'Kachori stall',supports:L.whereSupports('breakfast'),
+  then:()=>{g.ate=true;g.done.add('breakfast');bump(-8);happy();toast('Hot kachori. Ma will be glad you ate.');logDay()}})
+}
+function autoGame(){
+ let plate=L.shuffle(['4831','7623','1386','8249'],Math.random)[0],plates=L.shuffle([plate,plate[0]+plate[2]+plate[1]+plate[3],plate.slice(0,2)+plate[3]+plate[2]],Math.random);
+ card('auto','Which one is yours?',scene('rickshaw')+'<p>Your booked auto is <b>RJ 14 · '+plate+'</b>. Check the plate before you get in.</p><div class="flex">'+plates.map(n=>'<button data-action="plate" data-v="'+n+'"><span class="plate">'+n+'</span></button>').join('')+'</div>','Auto stand · ₹60');act.plate=plate
+}
+function destinations(plate){
+ card('dest','Where to, madam?','<div class="menu">'+Object.keys(stops).filter(k=>k!=='auto').map(k=>'<button class="choice" data-action="ride" data-v="'+k+'">'+stops[k].name+(planHere(k)?' ★':'')+'<b>›</b></button>').join('')+'</div>','Auto RJ 14 · '+plate);act.plate=plate
+}
+function giftShop(){
+ card('gift','Something for Ma',scene('mural')+'<p>Pick one. Ma has been dropping hints all day, if you were listening.</p><div class="gifts">'+Object.entries(L.GIFTS).map(([k,n])=>'<button data-action="gift" data-v="'+k+'">'+n+'<small>₹'+giftPrices[k]+'</small></button>').join('')+'</div>','Johari Bazaar')
+}
+// Photos: every detail left in the frame becomes a clue for Mum.
+function photoGame(id){
+ if(g.battery<3){aim('charge');toast('Three per cent needed. Follow the trail to charge.');return}
+ const p=id?stops[id]:closest(g,Object.values(stops)),pid=dist(g,p)<75?p.id:null,details=[];
+ if(pid)details.push({k:'sign',label:'Sign: '+p.name,text:'A sign in the corner of your photo reads "'+p.name+'".',supports:L.whereSupports(pid)});
+ if(g.clock>=L.SUNSET-30)details.push({k:'sky',label:'Orange sky',text:'An orange sky in your photo. The sun is going down.',supports:pid&&L.SECRETS.sunset.places.includes(pid)?[{secret:'sunset',slot:'where',values:[pid]}]:[]});
+ else details.push({k:'sky',label:'Bright sky',text:'A bright daytime sky in your photo.',supports:[]});
+ if(g.friend&&g.life<g.friend.until)details.push({k:'person',label:L.FRIENDS[g.friend.who]+'’s elbow',text:'A familiar elbow at the edge of your photo. That looks like '+L.FRIENDS[g.friend.who]+'.',supports:[{secret:g.friend.secret,slot:'who',values:[g.friend.who]}]});
+ usePower(3);g.clock+=3;tone(900,1300,.08,.04);
+ const img=sceneArt[pid]||'city';
+ card('photo','Crop before you send','<div class="crop"><img src="'+asset(img)+'" alt="Your photo">'+details.map((d,i)=>'<button class="detail '+d.k+'" data-action="crop" data-v="'+i+'">'+esc(d.label)+'</button>').join('')+'</div><p>Tap a detail to crop it out. Ma sees whatever stays. Crop too much and she gets suspicious.</p>'+wide('sendPhoto','Send to Ma')+'<button class="quiet" data-action="close">Don’t send</button>',pid?p.name:'Camera');
+ Object.assign(act,{details,cropped:new Set(),img})
+}
+function sendPhoto(){
+ const {details,cropped,img}=act,n=cropped.size,kept=details.filter((d,i)=>!cropped.has(i));
+ closeCard();openTab('chat');person(n>=2?'Look, Ma! (Zoomed in, sorry)':'Look, Ma!',true,img);
+ bump(-(n>=details.length?6:24-6*n));g.unread=0;g.lastReply=g.life;g.goodUntil=g.life+7;g.shared=img;usePower(1);dock();
+ if(g.wantPhoto){g.wantPhoto=false;bump(-8)}
+ kept.forEach((d,i)=>setTimeout(()=>{if(g&&mode==='city')leave({source:'Photo',text:d.text,supports:d.supports})},900+i*1300));
+ requestMum('shared',note('I zoomed in on your photo, hoping to see you in a reflection.','pigeon'));tone(435,855,.2)
+}
+function lastTrain(){
+ if(!L.canBoard(g.run)){const left=goals().filter(x=>!x.done&&x.id!=='train').map(x=>x.title);toast('Not yet. Still to do: '+left.join(', ')+'.');return}
+ const names=[['12956','Home Express'],['12015','Ajmer Shatabdi'],['19666','Udaipur City Express'],['14059','Jaisalmer Intercity']],pf=L.shuffle([1,2,3,4],Math.random),coach='S'+(1+Math.floor(Math.random()*6));
+ const rows=L.shuffle(names.map((t,i)=>({no:t[0],name:t[1],pf:pf[i]})),Math.random),mine=rows.find(r=>r.no==='12956');
+ card('train','The last train home','<div class="ticketBig">'+icon('train')+'<span><small>Your ticket</small><b>12956 · Coach '+coach+'</b></span></div><div class="board">'+rows.map(r=>'<div><b>'+r.no+'</b><span>'+r.name+'</span><i>PF '+r.pf+'</i></div>').join('')+'</div><p>Find your platform, then your coach.</p><div class="flex">'+[1,2,3,4].map(n=>'<button data-action="pf" data-v="'+n+'">PF '+n+'</button>').join('')+'</div><div class="flex">'+[1,2,3,4,5,6].map(n=>'<button data-action="coach" data-v="S'+n+'">S'+n+'</button>').join('')+'</div>','Jaipur Junction');
+ Object.assign(act,{pf:mine.pf,coach,gotPf:false});
+ rush(12,'7:40 PM &nbsp; / &nbsp; Doors close soon',()=>{closeCard();g.clock+=10;toast('The doors shut in your face. Try again, +10 min.')})
 }
 function openGame(id){
  if(id==='charge'){
  const urgent=g.battery>0&&near()?.id!=='charge';
- card(id,urgent?'A power bank, quick!':'A little more battery','<div class="powerPlug">'+icon('bolt')+'<b>'+Math.ceil(g.battery)+'%</b></div><p>'+(urgent?'A student lends you her power bank.':'The shopkeeper has a spare cable.')+' Tap the letters in order to charge.</p><div id="sequence" class="plate"></div><div class="flex">'+['A','B','C'].map(c=>'<button data-action="wire" data-v="'+c+'">'+c+'</button>').join('')+'</div>','Charging point · Free');
- act.seq=shuffle(['A','B','C']);act.idx=0;$('sequence').textContent=act.seq.join('  →  ');return
+ card(id,urgent?'A power bank, quick!':'A little more battery','<div class="powerPlug">'+icon('bolt')+'<b>'+Math.ceil(g.battery)+'%</b></div><p>'+(urgent?'A student lends you her power bank.':'The shopkeeper has a spare cable.')+' Tap the letters in order. Get it wrong and the phone shorts out.</p><div id="sequence" class="plate"></div><div class="flex">'+['A','B','C'].map(c=>'<button data-action="wire" data-v="'+c+'">'+c+'</button>').join('')+'</div>','Charging point · Free');
+ act.seq=L.shuffle(['A','B','C'],Math.random);act.idx=0;$('sequence').textContent=act.seq.join('  →  ');return
  }
  if(id==='scooter'){
- const side=pick(['left','right']);
+ const side=Math.random()<.5?'left':'right';
  card(id,'Scooter coming!','<div class="scooterLane '+side+'"><img alt="Approaching scooter" src="'+asset('scooter')+'"></div><p>Quick, move to the clear side of the street.</p><div class="flex"><button data-action="dodge" data-v="left">← Left</button><button data-action="dodge" data-v="right">Right →</button></div>');
- act.safe=side==='left'?'right':'left';tone(275,308,.27,.09);return
- }
- if(id==='chai'){
- card(id,'Just the right pour',scene('chai')+'<p>Press E when the line hits green. Don’t spill the chai!</p>'+bar(40,65)+wide('pour','Pour chai · ₹15 &nbsp; [E]'),'Chai stall · 5 min')
- }else if(id==='breakfast'){
- const total=pick([35,45,50,55]),choices=[5,10,20,50];
- card(id,'The last kachori!',scene('breakfast')+'<p>The queue is moving. Pay exactly ₹'+total+' with the coins and notes below.</p><div class="plate" id="paid">₹0 / ₹'+total+'</div><div class="flex">'+choices.map(c=>'<button data-action="coin" data-v="'+c+'">₹'+c+'</button>').join('')+'</div><button class="quiet" data-action="resetCash">Start over</button>','Breakfast counter · 8 min');act.total=total;act.paid=0;
- }else if(id==='auto'){
- let plate=pick(['4831','7623','1386','8249']),plates=shuffle([plate,plate[0]+plate[2]+plate[1]+plate[3],plate.slice(0,2)+plate[3]+plate[2]]);
- card(id,'Which one is yours?',scene('rickshaw')+'<p>Your ride is leaving. Match <b>RJ 14 · '+plate+'</b>. Check the plate before you get in.</p><div class="flex">'+plates.map(n=>'<button data-action="plate" data-v="'+n+'"><span class="plate">'+n+'</span></button>').join('')+'</div>','Auto stand · ₹60 / 10 min');act.plate=plate;
- }else if(id==='market'){
- const budget=pick([55,65,70]),goods=[['Bangles',30],['Scarf',40],['Marigolds',15],['Jhumkas',25]];
- card(id,'Something for Ma',scene('mural')+'<p>The vendor is packing up. Pick two gifts worth exactly ₹'+budget+'. </p><div class="flex">'+goods.map(([n,c],i)=>'<button data-action="buy" data-v="'+i+'">'+n+'<br>₹'+c+'</button>').join('')+'</div><div id="bill">₹0 / ₹'+budget+'</div>','Johari Bazaar · 8 min');act.goods=goods;act.cart=[];act.budget=budget
- }else if(id==='palace'){cameraGame(id)}
-}
-function cameraGame(id){
- if(!g.battery||g.battery<3){aim('charge');toast('Three per cent needed. Follow the trail to charge.');return}
- if(g.photos.has(id)){album(id);return}
- if(id==='chai'&&!g.done.has('chai')&&!g.missedStops.has('chai')){startEncounter('chai');return}
- card('photo',stops[id].name,'<p>Line up the white frame with the golden centre.</p><div class="frames"><img src="'+asset(id)+'"><div class="focus"></div><div class="lens"></div></div>'+wide('shutter','Take photo · 3% &nbsp; [E]'),id==='palace'?'The last stop':'Hidden gem');act.subject=id
-}
-function album(id){
- if(!g.photos.has(id)){
- card('album','Little things I saw','<p>Visit a hidden spot, then open the camera. Choose any photograph to share it with Mum.</p><div class="album">'+[...gems,...(g.photos.has('palace')?['palace']:[])].map(n=>'<button class="'+(g.photos.has(n)?'':'missing')+'" data-action="see" data-v="'+n+'"><img src="'+asset(n)+'">'+stops[n].name+'</button>').join('')+'</div>','My photos · '+g.photos.size+' collected');
- }else{
- card('see',stops[id].name,'<div class="frames"><img src="'+asset(id)+'"></div>'+wide('share','Send to Mum · 1%')+(id==='palace'?wide('return','Head home'):'')+'<button class="quiet" data-action="close">Keep exploring</button>','From my camera');act.subject=id
+ act.safe=side==='left'?'right':'left';tone(275,308,.27,.09)
  }
 }
-function headHome(){
- const walk=near()?.id==='station'?0:25,when=g.clock+walk;
- card('home','The train home',scene('platform')+'<p>'+(walk?'The station is 25 minutes away.':'You’re at the station.')+' Your train leaves at 7:40 PM. '+(when<1180?'You can go now or explore a little longer.':'You may miss it. Mum will help you find a way home.')+'</p>'+wide('board','Head home · '+fmt(when))+'<button class="quiet" data-action="close">Keep exploring</button>','Jaipur Junction');act.minutes=walk
+// The urgent call, the first time worry hits 100. Answer within 8 seconds or Ma calls Papa.
+function urgentCall(){
+ if(g.call)return;
+ g.call={left:8};const box=$('call');box.hidden=false;
+ box.innerHTML='<div class="ring"><span class="avatar" style="background-image:'+bg('angry').replaceAll('"',"'")+'"></span><small>Urgent call</small><b>Ma calling…</b><em id="callLeft">8</em><p>Answer and she calms down to 55. Ignore it and she calls Papa.</p><div class="flex"><button class="answer" data-action="answer">'+icon('phone')+'Answer</button><button data-action="decline">Decline</button></div></div>';
+ buzz();
 }
-function share(){
- if(!g.battery){fail('Charge your phone first.');return}
- const id=act.subject;openTab('chat');person(id==='palace'?'Ma, look. I made it!':'Look what I found, Ma.',true,id);
- g.worry=Math.max(2,g.worry-27);g.unread=0;g.lastReply=g.life;g.goodUntil=g.life+7;g.shared=id;usePower(1);dock();
- if(id===g.wish&&!g.wishDone){
- g.wishDone=true;g.worry=0;$('wish').textContent='✓ Ma saved your photo';$('wish').disabled=true;
- person('This one is going on my lock screen. ♥');g.unread=0;dock();g.nextText=g.life+23
- }
- const memo=note('I zoomed in on your photo, hoping to see you in a reflection.',id==='palace'?'pigeon':'maze');
- requestMum('shared',memo);
- if(id==='palace')headHome();else closeCard();tone(435,855,.2);
+function hideCall(){g.call=null;$('call').hidden=true}
+function answer(){
+ if(!g.call)return;hideCall();L.answerCall(g.run);
+ const p=near();
+ openTab('chat');person('(Call, 0:42) Theek hai. I just needed to hear your voice. Go, but text me.');g.unread=0;dock();
+ if(p)setTimeout(()=>{if(g&&mode==='city')leave({source:'Call noise',text:'On the call Ma heard '+noises[p.id]+' behind you.',supports:L.whereSupports(p.id)})},1200);
+ toast('Ma calmed down. Worry is back to 55.');tone(520,700,.3)
 }
+function decline(){if(!g.call)return;hideCall();L.missCall(g.run);finish('worry')}
 function action(a,v,btn){
  if(a==='resume')return pause();
  if(a==='home'){mode='home';paused=false;$('paused').hidden=true;page('home');return}
@@ -574,51 +617,59 @@ function action(a,v,btn){
  if(a==='rewind')return rewind();
  if(a==='skip')return finishRewind();
  if(a==='continue'){replay.t=12;return}
- if(paused||mode!=='city'||g.ride)return;
+ if(paused||mode!=='city')return;
+ if(a==='answer')return answer();
+ if(a==='decline')return decline();
+ if(g.ride)return;
  if(a==='close')return act?.rush?pause():closeCard();
- if(a==='album'&&!act)return album();
- if(a==='snap'&&!act){let p=photoSpot();if(dist(g,p)<62)return cameraGame(p.id);return toast('Move closer to a photo spot.')}
+ if(a==='snap'&&!act)return photoGame(null);
  if(!act)return;
  switch(a){
+ case 'pick':{const fn=act.opts[+v].fn;closeCard();fn();break}
  case 'dodge':
  if(v!==act.safe){resolveEncounter(false);break}
- finishTask('scooter',0,0,'Clear of the scooter!');break;
+ resolveEncounter(true,'Clear of the scooter!');break;
  case 'pour':
- if(act.pos<40||act.pos>65){fail('Spilled a little! Try the green band.');break}
- finishTask('chai',15,5,'Perfect chai! Enjoy it while it’s hot.');break;
+ if(act.pos<40||act.pos>65){
+  if(!g.stained){g.stained=true;leave({source:'Chai stain',text:'A brown chai stain on your sleeve. Ma will spot it on any video call.',supports:L.whereSupports('chai')});fail('Spilled! That will stain. Try again.')}
+  else fail('Spilled a little! Try the green band.');break}
+ if(g.cash<15){fail('Not enough cash for chai.');break}
+ g.cash-=15;g.clock+=5;g.done.add('chai');bump(-5);closeCard();happy();toast('Perfect chai. Good for a cold, na?');logDay();break;
+ case 'hit':
+ if(act.pos<36||act.pos>62){fail('Missed. Again!');g.clock+=2;break}
+ completeSecret('meet',L.SECRETS.meet.whats[g.run.truth.meet.what]+'. Done. Ma must never know.');break;
+ case 'wait':
+ g.clock=Math.max(g.clock,L.SUNSET);bump(12);closeCard();toast('The afternoon slips by. Ma noticed the quiet.');secretGame('sunset');break;
+ case 'stay':act.staying=true;btn.disabled=true;btn.textContent='Watching the sun go down…';break;
+ case 'cash':{const o=act.pay;if(g.cash<o.price)break;if(o.coins)return coins(o);g.cash-=o.price;paid(o,'cash');break}
+ case 'upi':paid(act.pay,'upi');break;
  case 'coin':
  act.paid+=Number(v);tone(672,812,.1);
  if(act.paid>act.total){act.paid=0;fail('Too much. Start again.')}else $('feedback').textContent='';
  $('paid').textContent='₹'+act.paid+' / ₹'+act.total;
- if(act.paid===act.total)finishTask('breakfast',act.total,8,'Hot kachori, exact change!');break;
+ if(act.paid===act.total){g.cash-=act.total;paid(act.pay,'cash')}break;
  case 'resetCash':act.paid=0;$('paid').textContent='₹0 / ₹'+act.total;break;
- case 'plate':
+ case 'plate':{
  if(v!==act.plate){fail('Different plate. Look closely at all four digits.');btn.disabled=true;btn.style.opacity='.4';break}
- finishTask('auto',60,10,'Correct plate. Off to the bazaar!');break;
- case 'buy':{
- const idx=Number(v);act.cart=act.cart.includes(idx)?act.cart.filter(n=>n!==idx):[...act.cart.slice(-1),idx];
- all('[data-action="buy"]').forEach(b=>b.classList.toggle('chosen',act.cart.includes(+b.dataset.v)));
- const total=act.cart.reduce((a,i)=>a+act.goods[i][1],0);$('bill').textContent='₹'+total+' / ₹'+act.budget;
- $('feedback').textContent='';
- if(act.cart.length===2&&total===act.budget){g.gift=act.cart.map(n=>act.goods[n][0]).join(' and ');finishTask('market',total,8,'Wrapped for Ma.')}
- else if(act.cart.length===2)fail('Pick another pair for exactly ₹'+act.budget+'.');break}
+ const plate=act.plate;card('plateSend','RJ 14 · '+plate,scene('rickshaw')+'<p>Right auto. Send the number plate to Ma? She always asks.</p>'+wide('sendPlate','Send the plate to Ma')+wide('skipPlate','Just go'),'Auto stand');act.plate=plate;break}
+ case 'sendPlate':{const plate=act.plate;person('Auto RJ 14 '+plate+'. Plate checked, Ma.',true);bump(-15);g.unread=0;g.lastReply=g.life;usePower(1);dock();destinations(plate);break}
+ case 'skipPlate':destinations(act.plate);break;
+ case 'ride':{
+ const dest=v,plate=act.plate;
+ pay({title:'Auto to '+stops[dest].name,item:'auto ride, Auto stand to '+stops[dest].name,price:60,vendor:'auto RJ 14 '+plate,sub:'Fare',supports:L.whereSupports(dest),
+  then:()=>{g.ride=true;aim(dest);g.path=[...g.guide];g.clock+=4;tone(91,156,1.8,.045,0,'triangle');toast('Off to '+stops[dest].name+'.')}});break}
+ case 'gift':{const k=v;pay({title:L.GIFTS[k],item:L.GIFTS[k].toLowerCase(),price:giftPrices[k],vendor:'a Johari Bazaar stall',sub:'Johari Bazaar',supports:L.whereSupports('market'),
+  then:()=>{g.gift=k;L.complete(g.run,'gift');happy();toast('Wrapped for Ma.');aim(nextGoal());logDay()}});break}
  case 'wire':
- if(act.seq[act.idx]!==v){act.idx=0;all('[data-action=wire]').forEach(b=>b.classList.remove('chosen'));fail('Try the sequence again.');break}
+ if(act.seq[act.idx]!==v){if(act.encounter){resolveEncounter(false);break}closeCard();silence();break}
  btn.classList.add('chosen');tone(451+120*act.idx,490+120*act.idx,.18);act.idx++;$('feedback').textContent='';
- if(act.idx===3){g.battery=Math.min(100,g.battery+48);finishTask('charge',0,act.rush?5:20,'Charged to '+Math.ceil(g.battery)+'%.');openTab('chat')}break;
- case 'shutter':{
- if(Math.abs(act.pos-50)>7){fail('Almost. Wait until the white frame turns green.');break}
- if(g.battery<3){closeCard();toast('Time to recharge.');aim('charge');break}
- const k=act.subject;g.photos.add(k);usePower(3);g.clock+=5;
- if(k==='palace')finishTask(k,0,10,'You made it to Hawa Mahal.');else{logDay();happy()}
- panel.animate([{opacity:.25},{opacity:1}],{duration:260});album(k);break}
- case 'see': if(g.photos.has(v))album(v);else{closeCard();go(v)}break;
- case 'share':share();break;
- case 'return':headHome();break;
- case 'board':g.clock+=act.minutes;endDay(g.clock>=1180);break;
+ if(act.idx===3){g.battery=Math.min(100,g.battery+48);const m='Charged to '+Math.ceil(g.battery)+'%.';if(act.encounter)resolveEncounter(true,m);else{g.clock+=12;closeCard();toast(m)}openTab('chat')}break;
+ case 'crop':{const i=+v;act.cropped.has(i)?act.cropped.delete(i):act.cropped.add(i);btn.classList.toggle('cropped',act.cropped.has(i));tone(300,240,.06,.03);break}
+ case 'sendPhoto':sendPhoto();break;
+ case 'pf':if(+v!==act.pf){fail('Wrong platform. Check the board.');break}act.gotPf=true;all('[data-action="pf"]').forEach(b=>b.classList.toggle('chosen',b===btn));$('feedback').textContent='Right platform. Now your coach.';break;
+ case 'coach':if(!act.gotPf){fail('Platform first.');break}if(v!==act.coach){fail('Not your coach. Look at the ticket.');break}closeCard();finish('won');break;
  }
 }
-$('collection').onclick=()=>action('album');$('photos').onclick=()=>action('album');
 document.addEventListener('click',e=>{
  const t=e.target.closest('button');if(!t)return;
  const d=t.dataset;
@@ -627,14 +678,14 @@ document.addEventListener('click',e=>{
 });
 $('hint').onclick=()=>{if(mode==='intro')reply();else if(!act)interact()};
 function key(k){
- if(mode==='home'){if(k==='Enter')begin();return}
+ if(mode==='home'){if(k==='Enter')begin('daily');return}
  if(mode==='ending'){if(k===' '||k==='Enter'){if($('rewind'))rewind();else if(replay)replay.t=12}return}
  if(k==='Escape'){if(act&&!act.rush&&!paused)closeCard();else pause();return}
  if(paused)return;
  if(k===' '){reply();return}
  if(act?.id==='scooter'&&['ArrowLeft','ArrowRight','a','d'].includes(k)){action('dodge',['ArrowLeft','a'].includes(k)?'left':'right');return}
  if(['1','2','3'].includes(k)){openTab(['','chat','map','camera'][+k]);return}
- if(k==='e'){if(act){if(act.id==='chai')action('pour');if(act?.id==='photo')action('shutter')}else interact();return}
+ if(k==='e'){if(act){if(act.id==='chai')action('pour');if(act.id==='meet')action('hit')}else interact();return}
  if(!act&&!g.ride)held.add(k)
 }
 const normal=e=>e.key.length===1?e.key.toLowerCase():e.key;
@@ -649,21 +700,31 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>held.delete(normal(e)));
 window.addEventListener('blur',()=>held.clear());document.addEventListener('visibilitychange',()=>{held.clear();last=performance.now();if(document.hidden&&!paused&&['intro','city'].includes(mode))pause()});
 
-function endDay(missed){
- mode='ending';held.clear();act=null;g.missed=missed;replay=null;page('ending');
- const sent=g.battery>=1;
- g.lastWords=missed?'Ma, I missed it. Can we work out a way home?':'On the train, Ma. ♥';
+const endings={
+ won:['On the way home','You made it.','You put your phone away.<br>Ma had been holding hers all day.'],
+ busted:['Jaipur Junction','Ma worked it out.','Two secrets, fully mapped in her notebook.<br>The ride home will be very quiet.'],
+ worry:['Jaipur Junction','Ma called Papa.','Her worry hit the ceiling twice.<br>Papa is already driving to Jaipur.'],
+ train:['Jaipur Junction','The train pulled away.','The platform emptied.<br>One person would pick up on the first ring.']
+};
+function finish(result){
+ if(mode==='ending')return;
+ panel.hidden=true;act=null;if(g.call)hideCall();
+ endDay(result)
+}
+function endDay(result){
+ mode='ending';held.clear();act=null;g.result=result;g.missed=result==='train';replay=null;page('ending');
+ const sent=g.battery>=1,won=result==='won';
+ g.lastWords=won?'On the train, Ma. ♥':result==='train'?'Ma, I missed it. Can we work out a way home?':'Ma, I can explain.';
  if(sent)g.messages.push({me:true,time:fmt(g.clock),text:g.lastWords});
  const late=g.unread?g.life-g.since:0;g.silence=Math.max(g.silence,late);
  g.sent=sent;
- const prior=read('lastDay');
- write('lastDay',JSON.stringify({gift:g.gift,sent,missed,photos:g.photos.size}));
- $('ending').innerHTML='<div class="endbox"><div class="edition">'+icon('train')+(missed?'Jaipur Junction':'On the way home')+'</div><h2>'+(missed?'The train pulled away.':sent?'You made it.':'Your screen went dark.')+'</h2><p>'+(missed?'The platform emptied. One person would pick up on the first ring.':sent?'You put your phone away.<br>Ma had been holding hers all day.':'You knew you were safe.<br>She didn’t know that yet.')+'</p><button class="wide" id="rewind" data-action="rewind">'+icon('rewind')+'Open Mum’s phone</button></div>';
+ const [where,title,line]=endings[result];
+ $('ending').innerHTML='<div class="endbox"><div class="edition">'+icon('train')+where+'</div><h2>'+title+'</h2><p>'+line+'</p><button class="wide" id="rewind" data-action="rewind">'+icon('rewind')+'Open Mum’s phone</button></div>';
  tone(329,328,1.8,.05);tone(440,435,1.8,.04,.38);tone(510,495,1.4,.028,.82)
 }
 function rewind(){
- const m=g.memories,high=g.silence>25||g.worry>50;
- const first=m[0]||{kind:'maze',time:'9:02 AM',last:g.firstReply,lastTime:'9:02 AM',text:'I walked beside your window until the platform ran out.'};
+ const m=g.memories,high=g.silence>25||g.run.worry>50;
+ const first=m[0]||{kind:'maze',time:'10:02 AM',last:g.firstReply,lastTime:'10:02 AM',text:'I walked beside your window until the platform ran out.'};
  const inner=m.slice(1,-1);
  const middle=inner.find(v=>v.generated&&v.unread>0)||inner.find(v=>v.generated)||inner.find(v=>v.unread>0)||inner[Math.floor(inner.length/2)]||first;
  const late=m.at(-1)||first;
@@ -691,35 +752,38 @@ function typeTime(dt){
  if(t>=finish){replay.i++;replay.t=0;if(replay.i<3)showDraft();else finishRewind()}
 }
 function finishRewind(){
- replay=null;const count=gems.filter(n=>g.photos.has(n)).length;
- $('ending').innerHTML='<div class="endbox"><div class="edition">Home &nbsp; · &nbsp; '+(g.missed?'A little later':'7:40 PM')+'</div><h2>'+(g.sent?'“'+esc(g.lastWords)+'”':'A call from a borrowed phone.')+'</h2><p>'+(g.missed?'“Stay near the ticket counter, beta. We’ll figure it out together.”':g.sent?'“Good. I’ve kept your roti warm.”':'“Ma, it’s me. My battery died.”<br>“I know your voice, silly.”')+'</p><div class="quiet" style="text-decoration:none">'+count+' of 6 hidden gems &nbsp; · &nbsp; '+g.messages.filter(m=>m.me).length+' messages sent</div>'+wide('restart','Play First Yes again')+'<button class="quiet" data-action="rewind">Read her drafts again</button><button class="quiet" data-action="home">Back to the station</button></div>';
+ replay=null;const won=g.result==='won',sc=L.score(g.run,{won,clock:g.clock,gift:!!g.gift});
+ $('ending').innerHTML='<div class="endbox"><div class="edition">Home &nbsp; · &nbsp; '+(won?'7:40 PM':'A little later')+'</div><h2>'+(g.sent?'“'+esc(g.lastWords)+'”':'A call from a borrowed phone.')+'</h2><p>'+(won?'“Good. I’ve kept your roti warm.”':g.result==='train'?'“Stay near the ticket counter, beta. We’ll figure it out together.”':'“We will talk at home.”')+'</p><div class="quiet" style="text-decoration:none">Score '+sc.total+' &nbsp; · &nbsp; '+sc.rank+'</div>'+wide('restart','Play again')+'<button class="quiet" data-action="rewind">Read her drafts again</button><button class="quiet" data-action="home">Back to the station</button></div>';
  tone(392,392,1.6,.045);tone(494,490,1.7,.035,.24);tone(587,587,2,.04,.52)
 }
 function live(dt){
- g.life+=dt;g.clock+=dt*1.57;
- if(g.life>18&&!g.done.has('palace')&&!g.wish)setWish(pick(['mural','stepwell','books','roof','lake'].filter(k=>!g.photos.has(k)))||'chai');
- if(g.clock>=1180){g.clock=1180;endDay(true);return}
+ g.life+=dt;g.clock+=dt*CLOCK_RATE;
+ if(L.checkTrain(g.run,g.clock)){g.clock=L.TRAIN;finish('train');return}
  if(g.battery>0){
  usePower((g.saver?.044:.09)*dt);
- if(g.life>=g.nextText&&g.battery){
- if(g.lastVisit&&!g.pings&&!g.pending)g.pending='Remember your last Jaipur trip? Bring me a new story today.';
- ping()
+ if(g.life>=g.nextText&&g.battery&&!g.call)ping()
  }
+ if(g.unread||g.battery===0||g.life<g.silentUntil)bump(dt*(g.battery===0?1.6:.9+Math.min(g.unread,4)*.22));
+ if(mode!=='city')return;
+ if(g.call){
+  g.call.left-=dt;const n=$('callLeft');if(n)n.textContent=Math.ceil(g.call.left);
+  if(Math.floor(g.call.left*2)!==g.call.tick){g.call.tick=Math.floor(g.call.left*2);tone(880,870,.18,.05);tone(660,650,.18,.04,.2)}
+  if(g.call.left<=0)return decline()
  }
- if(g.unread||g.battery===0)g.worry=clamp(g.worry+dt*(g.battery===0?1.6:1.03+Math.min(g.unread,4)*.24),0,100);
- if(g.worry>29&&g.life>=beat){
- const v=.028+g.worry*.0012;tone(83,40,.24,v);tone(73,36,.23,v*.72,.19);beat=g.life+1.2-g.worry*.005
+ if(g.run.worry>29&&g.life>=beat){
+ const v=.028+g.run.worry*.0012;tone(83,40,.24,v);tone(73,36,.23,v*.72,.19);beat=g.life+1.2-g.run.worry*.005
  }
  if(!act)step(dt);
  else if(act.rush){
   act.left-=dt;
-  if(act.left<=0)resolveEncounter(false);
+  if(act.left<=0)act.onTimeout();
   else drawTimer()
  }
- if(act&&['chai','photo'].includes(act.id)){
- act.t+=dt;act.pos=50+Math.sin(act.t*(act.id==='chai'?2.45:1.73)-Math.PI/2)*(act.id==='chai'?47:33);
- const el=panel.querySelector('.needle,.lens');el.style.left=act.pos+'%';if(act.id==='photo')el.style.borderColor=Math.abs(act.pos-50)<7?'#73ffad':'#fff'
+ if(act&&['chai','meet'].includes(act.id)){
+ act.t+=dt;act.pos=50+Math.sin(act.t*2.45-Math.PI/2)*47;
+ const el=panel.querySelector('.needle');if(el)el.style.left=act.pos+'%'
  }
+ if(act?.id==='sunset'&&act.staying){act.t+=dt;$('sunFill').style.width=clamp(act.t/5,0,1)*100+'%';if(act.t>=5)completeSecret('sunset','The sun dipped behind the Aravallis. Worth it.')}
  if(g.life>g.nextBird||!g.nextBird){tone(1480,1900,.135,.012);tone(1800,1430,.18,.017,.18);g.nextBird=g.life+6+Math.random()*5}
  if(g.life>g.nextHorn||!g.nextHorn){tone(320,318,.19,.022);tone(413,409,.22,.016,.1);g.nextHorn=g.life+13+Math.random()*8}
  if(g.tab==='camera')updateFinder()
@@ -733,7 +797,7 @@ function frame(now){
  if(!g.arrived&&g.intro>=4.82){g.arrived=true;person('Reached?')}
  if(g.intro>g.exitTime+3.05)leaveStation()
  }else{live(dt);if(mode==='city')city()}
- if(!g.hudAt||now-g.hudAt>85){updateHud();g.hudAt=now}
+ if(mode!=='ending'&&(!g.hudAt||now-g.hudAt>85)){updateHud();g.hudAt=now}
  }else if(mode==='ending')typeTime(dt)
  }
  requestAnimationFrame(frame)
