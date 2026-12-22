@@ -109,7 +109,7 @@ function startEncounter(id){
 function resolveEncounter(won,message){
  const {id,path,goal}=act,info=events[id];
  if(!won){g.clock+=info.cost;message=info.miss+' · +'+info.cost+' min';tone(340,135,.38,.055);if(id==='charge')silence()}
- closeCard();aim(goal);g.path=path||[];g.rest=1.2;toast(message);logDay();
+ closeCard();aim(goal);g.path=path||[];g.rest=1.2;toast(message);logDay();if(won)boost();
 }
 const lanes=[],nodes=[],edges=[];
 function road(coords){
@@ -167,6 +167,9 @@ function nextGoal(){
 }
 function aim(id){g.aim=id;g.guide=route(g,stops[id]);g.lastGuide={x:g.x,y:g.y}}
 function go(id){if(mode!=='city'||act||g.ride)return;aim(id);g.path=[...g.guide];toast('Walking to '+stops[id].name)}
+const WALK=110,BOOST=1.4;
+// A win or a finished plan: 12 s faster, refreshed by the next win but never stacked.
+function boost(){g.boostUntil=g.life+12;g.boostText=g.life+2.6}
 function step(dt){
  if(act)return;
  if(g.rest>0){g.rest-=dt;g.walk=false;return}
@@ -177,11 +180,15 @@ function step(dt){
  if(g.path.length){dx=g.path[0].x-g.x;dy=g.path[0].y-g.y}
  let len=Math.hypot(dx,dy);g.walk=false;
  if(len>.01){
- let v=Math.min(dt*(g.ride?150:76),g.path.length?len:1000);
+ // Walking 110, auto 180, and 1.4 times faster for 12 s after a win.
+ const pace=g.ride?180:WALK*(g.life<g.boostUntil?BOOST:1);
+ let v=Math.min(dt*pace,g.path.length?len:1000);
  const p={x:g.x+dx/len*v,y:g.y+dy/len*v},r=nearestRoad(p),d=dist(p,r),limit=23;
  if(d>limit){p.x=r.x+(p.x-r.x)*limit/d;p.y=r.y+(p.y-r.y)*limit/d}
  const moved=dist(g,p);g.walk=moved>.04;g.x=p.x;g.y=p.y;
- if(!g.ride)g.until-=moved;
+ // Encounters are spaced by time, not distance: faster walking does not bring them sooner.
+ if(!g.ride)g.until-=moved*76/pace;
+ if(!g.ride&&g.walk&&g.life<g.boostUntil&&g.life-(g.lastPuff||0)>.11){g.lastPuff=g.life;g.puffs.push({x:g.x+(Math.random()-.5)*6,y:g.y-2,t:g.life})}
  g.dir=Math.abs(dx)>=Math.abs(dy)?(dx<0?'left':'right'):(dy>0?'down':'up');if(g.walk)g.stride+=v;
  }
  if(g.ride&&!g.path.length){
@@ -274,6 +281,9 @@ function city(){
  label(x,y,(done?'✓ ':plan?'★ ':'')+p.name,hot||close,clamp(14/z,9.6,14.5));
  g.clicks.push({x,y,p});
  }
+ g.puffs=g.puffs.filter(f=>g.life-f.t<.6);
+ for(const f of g.puffs){const a=(g.life-f.t)/.6;ctx.fillStyle='rgba(222,200,160,'+(.42*(1-a)).toFixed(3)+')';ctx.beginPath();ctx.arc(f.x,f.y,2.5+6*a,0,7);ctx.fill()}
+ if(g.life<g.boostText){const fs=clamp(13/z,9,14);ctx.font='700 '+fs+'px system-ui,sans-serif';ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#2a1a0e';ctx.fillStyle='#ffe7a8';ctx.strokeText('Feeling good! Faster for 12s',g.x,g.y-78);ctx.fillText('Feeling good! Faster for 12s',g.x,g.y-78)}
  if(g.ride)object('auto',g.x,g.y,72,g.dir==='left');
  else{const ht=68;ctx.save();ctx.shadowColor='#36201677';ctx.shadowBlur=2;
  sprite(g.x,g.y,ht,g.walk?g.dir:'down',g.walk?Math.floor(g.stride/11)%4:0);ctx.restore()}
@@ -721,7 +731,7 @@ function begin(kind){
  const run=L.newRun(kind==='daily'?L.istDate():L.freeSeed(),kind);
  $('modeTag').textContent=kind==='daily'?'Daily Case · '+run.seed:'Free Play';
  g={run,deck:L.shuffle(['scooter','charge'],Math.random),until:strideUntilNext(),rest:0,intro:0,life:0,clock:L.START,cash:300,battery:48,reached:false,exitTime:Infinity,since:0,unread:0,lastReply:-20,online:true,calls:0,lastAI:-99,waiting:false,fails:0,ai:false,thinking:false,again:null,lastThink:-99,nextThink:Infinity,lastMajor:-99,papaUntil:-1,nextHint:70,mood:'calm',moodUntil:0,silence:0,silentUntil:-1,
- x:269,y:917,dir:'down',stride:0,path:[],walk:false,ride:false,aim:'station',guide:[],clicks:[],draft:'',messages:[],drafts:[],visits:[{place:'station',name:'Jaipur Junction',time:fmt(L.START),at:0}],here:'station',done:new Set(),gift:'',saver:false,tab:'chat',goodUntil:-1,arrived:false,friend:null,call:null,shared:null,ate:false};
+ x:269,y:917,dir:'down',stride:0,path:[],walk:false,ride:false,aim:'station',guide:[],clicks:[],draft:'',messages:[],drafts:[],puffs:[],boostUntil:0,boostText:0,visits:[{place:'station',name:'Jaipur Junction',time:fmt(L.START),at:0}],here:'station',done:new Set(),gift:'',saver:false,tab:'chat',goodUntil:-1,arrived:false,friend:null,call:null,shared:null,ate:false};
  logDay();openTab('chat');resize();beat=0;last=performance.now();
  tone(374,360,1.3,.045);tone(458,448,1.28,.035);
  for(let i=0;i<12;i++)tone(85,42,.22,.092-i*.005,i*.22,'triangle');
@@ -793,7 +803,7 @@ function secretGame(s){
  }
 }
 function completeSecret(s,msg){
- L.complete(g.run,s);
+ L.complete(g.run,s);boost();
  g.friend={who:g.run.truth[s].who,secret:s,until:g.life+45};
  closeCard();happy();toast(msg);
  const c=L.secretClue(g.run,s,g.clock);
@@ -1008,7 +1018,7 @@ function action(a,v,btn){
   if(!g.stained){g.stained=true;leave({source:'Chai stain',text:'A brown chai stain on your sleeve. Ma will spot it on any video call.',supports:L.whereSupports('chai')});fail('Spilled! That will stain. Try again.')}
   else fail('Spilled a little! Try the green band.');break}
  if(g.cash<15){fail('Not enough cash for chai.');break}
- g.cash-=15;g.clock+=5;g.done.add('chai');bump(-5);closeCard();happy();toast('Perfect chai. Good for a cold, na?');logDay();break;
+ g.cash-=15;g.clock+=5;g.done.add('chai');bump(-5);closeCard();happy();boost();toast('Perfect chai. Good for a cold, na?');logDay();break;
  case 'hit':
  if(act.pos<36||act.pos>62){fail('Missed. Again!');g.clock+=2;break}
  completeSecret('meet',L.SECRETS.meet.whats[g.run.truth.meet.what]+'. Done. Ma must never know.');break;
@@ -1021,7 +1031,7 @@ function action(a,v,btn){
  act.paid+=Number(v);tone(672,812,.1);
  if(act.paid>act.total){act.paid=0;fail('Too much. Start again.')}else $('feedback').textContent='';
  $('paid').textContent='₹'+act.paid+' / ₹'+act.total;
- if(act.paid===act.total){g.cash-=act.total;paid(act.pay,'cash')}break;
+ if(act.paid===act.total){g.cash-=act.total;paid(act.pay,'cash');boost()}break;
  case 'resetCash':act.paid=0;$('paid').textContent='₹0 / ₹'+act.total;break;
  case 'plate':{
  if(v!==act.plate){fail('Different plate. Look closely at all four digits.');btn.disabled=true;btn.style.opacity='.4';break}

@@ -38,3 +38,11 @@ test('photos: every photo shows where it was taken, and Ma comments only on what
  assert.match(fn('photoGame'),/shotOf\(pid\)/);assert.match(fn('shotOf'),/mapShot/);
  assert.match(buildPrompt(L.mumView(L.newRun('p'),{})),/only details listed in its Photo clues/);
 });
+
+test('walking speed: 110 on foot, 180 by auto, a 12 s boost that refreshes but never stacks',()=>{
+ assert.match(game,/const WALK=110,BOOST=1\.4;/);assert.match(game,/g\.ride\?180:WALK\*\(g\.life<g\.boostUntil\?BOOST:1\)/);
+ assert.match(fn('boost'),/g\.boostUntil=g\.life\+12;/,'set, not added');
+ assert.match(game,/g\.until-=moved\*76\/pace/,'encounters stay as frequent per second as before');
+ assert.match(game,/Feeling good! Faster for 12s/);
+ assert.match(fn('resolveEncounter'),/if\(won\)boost\(\)/);assert.match(fn('completeSecret'),/boost\(\)/);
+});
