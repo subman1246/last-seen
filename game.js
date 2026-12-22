@@ -324,6 +324,7 @@ function updateHud(){
  else hint='Leaving the station…'
  }else if(mode==='city'&&!act){
  if(g.ride)hint='In the auto';
+ else if(g.waiting)hint=icon('sun')+'Waiting for sunset · '+fmt(L.SUNSET);
  else if(p){hint='<kbd>E</kbd> '+p.name+(planHere(p.id)?' · plan here':'');active=true}
  else hint=icon('pin')+stops[g.aim].name+' · '+Math.ceil(dist(g,stops[g.aim])*.6)+' m'
  }
@@ -438,7 +439,7 @@ function reply(text){
  bump(-(g.unread?relief:relief/3));
  g.unread=0;g.goodUntil=g.life+6;g.reached=true;person(content,true);tone(510,820,.16);usePower(1);
  if(mode==='intro'){g.exitTime=g.intro+.35;logDay();g.firstReply=content}
- else{g.pendingReply=true;think('reply')}
+ else{const p=closest(g,Object.values(stops));g.replyAt={spot:dist(g,p)<75?p.id:null,friend:!!(g.friend&&g.life<g.friend.until)};g.pendingReply=true;think('reply')}
 }
 function note(t,kind){
  const draft={time:fmt(g.clock),kind,text:t,unread:g.unread,worry:Math.round(g.run.worry),last:g.messages.filter(m=>m.me).at(-1)?.text||'',lastTime:g.messages.filter(m=>m.me).at(-1)?.time||'',lastFrom:g.messages.filter(m=>!m.me).at(-1)?.text||'',at:g.life};
@@ -464,8 +465,10 @@ async function think(event){
  const owner=g;g.thinking=true;g.lastThink=g.life;g.nextThink=g.life+24+Math.random()*6;thread();
  const view=L.mumView(g.run,{event,clock:g.clock,chat:g.messages,memory:g.memory||''}),started=performance.now();
  let out=null,source='local';
- if(location.protocol!=='file:'&&g.online&&g.calls<AI_LIMIT&&(event!=='idle'||g.calls<10)){
-  g.calls++;
+ // Spread the 14 AI calls over the run; the local Mum answers in between.
+ const gap=g.life-g.lastAI;
+ if(location.protocol!=='file:'&&g.online&&g.calls<AI_LIMIT&&gap>=(event==='reply'?12:20)&&(event!=='idle'||g.calls<10)){
+  g.calls++;g.lastAI=g.life;
   try{
    const r=await fetch('./api/mum',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({view}),signal:AbortSignal.timeout(9000)});
    if(r.ok){const data=await r.json(),v=L.validateMum(view,data);if(v.ok){out=v.out;source=data.provider||'ai';g.ai=true;g.provider=source;g.fails=0}}
@@ -483,8 +486,9 @@ async function think(event){
  setTimeout(()=>{if(g===owner&&mode!=='city')g.thinking=false},pause+50)
 }
 function isLie(c){
- if(c.slot==='where'&&c.value){const p=closest(g,Object.values(stops));return dist(g,p)>75||p.id!==c.value}
- if(c.denies&&c.secret==='meet')return !!(g.friend&&g.life<g.friend.until);
+ const at=g.replyAt||{};
+ if(c.slot==='where'&&c.value)return at.spot!==c.value;
+ if(c.denies&&c.secret==='meet')return !!at.friend;
  if(c.denies&&c.secret)return c.secret==='sunset'||g.run.done.includes(c.secret);
  return false
 }
@@ -507,7 +511,14 @@ function applyMum(out,view){
   if(res.result==='locked'){toast('🔒 Ma locked a box: '+boxName(res.key));tone(180,90,.5,.06,0,'sawtooth');if(res.busted)later(()=>toast('Busted! Ma has worked out '+L.SECRETS[res.busted].short.toLowerCase()+'.'),1500)}
   if(res.result==='wrong')wrongs.push({...t,card:res.card})
  }
- if(out.contradiction){(r.contradictions||=[]).push({...out.contradiction,time:fmt(g.clock)});g.nbNew=true;bump(12)}
+ if(out.contradiction){
+  // The same pair never counts twice, and a fresh lie against a clue already used costs less.
+  const list=r.contradictions||=[],ids=out.contradiction.ids,key=[...ids].sort().join('+');
+  if(!list.some(x=>[...x.ids].sort().join('+')===key)){
+   const reused=list.some(x=>x.ids.some(i=>i[0]==='c'&&ids.includes(i)));
+   list.push({...out.contradiction,time:fmt(g.clock)});g.nbNew=true;bump(reused?6:12)
+  }
+ }
  if(r.over)return finish(r.over);
  let move=out.move;
  if(L.MAJOR.includes(move)&&(g.life-g.lastMajor<20||g.call||act?.rush))move='text';
@@ -538,7 +549,7 @@ function begin(kind){
  audio();paused=false;act=null;mode='intro';page('play');$('paused').hidden=true;$('activity').hidden=true;$('call').hidden=true;$('toast').textContent='';
  const run=L.newRun(kind==='daily'?L.istDate():L.freeSeed(),kind);
  $('modeTag').textContent=kind==='daily'?'Daily Case · '+run.seed:'Free Play';
- g={run,deck:L.shuffle(['scooter','charge'],Math.random),until:strideUntilNext(),rest:0,intro:0,life:0,clock:L.START,cash:300,battery:48,reached:false,exitTime:Infinity,since:0,unread:0,lastReply:-20,online:true,calls:0,fails:0,ai:false,thinking:false,again:null,lastThink:-99,nextThink:Infinity,lastMajor:-99,papaUntil:-1,nextHint:70,mood:'calm',moodUntil:0,memory:store.get('lie')||'',lieText:'',silence:0,silentUntil:-1,
+ g={run,deck:L.shuffle(['scooter','charge'],Math.random),until:strideUntilNext(),rest:0,intro:0,life:0,clock:L.START,cash:300,battery:48,reached:false,exitTime:Infinity,since:0,unread:0,lastReply:-20,online:true,calls:0,lastAI:-99,waiting:false,fails:0,ai:false,thinking:false,again:null,lastThink:-99,nextThink:Infinity,lastMajor:-99,papaUntil:-1,nextHint:70,mood:'calm',moodUntil:0,memory:store.get('lie')||'',lieText:'',silence:0,silentUntil:-1,
  x:269,y:917,dir:'down',stride:0,path:[],walk:false,ride:false,aim:'station',guide:[],clicks:[],draft:'',messages:[],memories:[],done:new Set(),gift:'',saver:false,tab:'chat',goodUntil:-1,arrived:false,friend:null,call:null,shared:null,ate:false};
  logDay();openTab('chat');resize();beat=0;last=performance.now();
  tone(374,360,1.3,.045);tone(458,448,1.28,.035);
@@ -605,7 +616,7 @@ function secretGame(s){
   pay({title:'Golgappas with '+who,html:scene('breakfast')+'<p>You have a cold. Ma said no street food. '+who+' already ordered: <b>'+what+'</b>.</p>',sub,price,coins:true,vendor:'Sharma Chaat Corner',item:t.what==='twelve'?'a full plate of golgappas':'golgappas',
    supports:[...L.whereSupports(t.where),{secret:'golgappa',slot:'what',values:price===60?['twelve']:['spicy','icy']}],then:()=>completeSecret('golgappa','Sniff. Totally worth it.')})
  }else if(g.clock<L.SUNSET){
-  card('wait','Too early for sunset',scene(sceneArt[t.where])+'<p>'+who+' is on the way. The sun sets around 5:40 PM. Waiting here makes the afternoon fly, and Ma waits too.</p>'+wide('wait','Wait here for sunset')+'<button class="quiet" data-action="close">Come back later</button>',sub)
+  card('wait','Too early for sunset',scene(sceneArt[t.where])+'<p>'+who+' is on the way. The sun sets around '+fmt(L.SUNSET)+'. Waiting here makes the afternoon fly, and Ma waits too.</p>'+wide('wait','Wait here for sunset')+'<button class="quiet" data-action="close">Come back later</button>',sub)
  }else{
   card('sunset','Sunset with '+who,scene(sceneArt[t.where])+'<p><b>'+what+'.</b> Stay until the sun touches the roofs. Ma may text while you wait.</p><div class="balance"><i class="fill" id="sunFill"></i></div>'+wide('stay','Stay for sunset'),sub);act.secret=s
  }
@@ -830,7 +841,7 @@ function action(a,v,btn){
  if(act.pos<36||act.pos>62){fail('Missed. Again!');g.clock+=2;break}
  completeSecret('meet',L.SECRETS.meet.whats[g.run.truth.meet.what]+'. Done. Ma must never know.');break;
  case 'wait':
- g.clock=Math.max(g.clock,L.SUNSET);bump(12);closeCard();toast('The afternoon slips by. Ma noticed the quiet.');secretGame('sunset');break;
+ g.waiting=true;closeCard();toast('Waiting for sunset. Time flies here, and Ma keeps texting.');break;
  case 'stay':act.staying=true;btn.disabled=true;btn.textContent='Watching the sun go down…';break;
  case 'cash':{const o=act.pay;if(g.cash<o.price)break;if(o.coins)return coins(o);g.cash-=o.price;paid(o,'cash');break}
  case 'upi':paid(act.pay,'upi');break;
@@ -875,7 +886,7 @@ function key(k){
  if(paused)return;
  if(k===' '){reply();return}
  if(act?.id==='scooter'&&['ArrowLeft','ArrowRight','a','d'].includes(k)){action('dodge',['ArrowLeft','a'].includes(k)?'left':'right');return}
- if(['1','2','3'].includes(k)){openTab(['','chat','map','camera'][+k]);return}
+ if(['1','2','3','4'].includes(k)){openTab(['','chat','notes','map','camera'][+k]);return}
  if(k==='e'){if(act){if(act.id==='chai')action('pour');if(act.id==='meet')action('hit')}else interact();return}
  if(!act&&!g.ride)held.add(k)
 }
@@ -883,7 +894,7 @@ const normal=e=>e.key.length===1?e.key.toLowerCase():e.key;
 window.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.target.tagName==='INPUT'){if(e.key==='Escape')e.target.blur();return}
- const k=normal(e);if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d','e','1','2','3','Escape','Enter'].includes(k)){
+ const k=normal(e);if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d','e','1','2','3','4','Escape','Enter'].includes(k)){
  if(k==='Enter'&&e.target.tagName==='BUTTON')return;
  e.preventDefault();if(!e.repeat)key(k)
  }
@@ -1009,6 +1020,12 @@ function live(dt){
   g.call.left-=dt;const n=$('callLeft');if(n)n.textContent=Math.ceil(g.call.left);
   if(Math.floor(g.call.left*2)!==g.call.tick){g.call.tick=Math.floor(g.call.left*2);if(g.call.kind!=='location'){tone(880,870,.18,.05);tone(660,650,.18,.04,.2)}}
   if(g.call.left<=0)return decline()
+ }
+ // Waiting at the sunset spot runs the clock three times faster until the sun goes down.
+ if(g.waiting){
+  const spot=stops[g.run.truth.sunset.where];
+  if(dist(g,spot)>70||g.ride){g.waiting=false;toast('You stopped waiting.')}
+  else if(!act&&!g.call){g.clock+=dt*CLOCK_RATE*2;if(g.clock>=L.SUNSET){g.waiting=false;secretGame('sunset')}}
  }
  const sn=g.surprised||0;
  if(!act&&!g.call&&!g.ride&&sn<g.run.surprises.length&&g.clock>=SURPRISE_AT[sn])surprise(g.run.surprises[sn]);

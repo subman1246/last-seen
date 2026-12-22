@@ -180,7 +180,7 @@ function mumView(run,{event='reply',clock=START,chat=[],memory=''}={}){
  return {event,time:fmt(clock),worry:Math.round(run.worry),
   clues:run.clues.filter(c=>c.visible).slice(-20).map(({id,time,source,text,supports})=>({id,time,source,text,supports})),
   chat:chat.slice(-10).map(m=>({id:m.id,from:m.me?'daughter':'ma',time:m.time,text:String(m.text).slice(0,160)})),
-  claims:run.claims.slice(-8).map(({id,msg,text,secret,slot,value,denies})=>({id,msg,text,secret,slot,value,denies})),
+  claims:run.claims.slice(-8).map(({id,msg,time,text,secret,slot,value,denies})=>({id,msg,time,text,secret,slot,value,denies})),
   notebook:Object.fromEntries(BOXES.map(k=>{const b=run.boxes[k];return [k,{state:b.state,value:b.value||null,clueId:b.clueId||null,confidence:b.confidence||0,ruledOut:b.ruledOut.slice()}]})),
   hints:run.hintsGiven.slice(0,3),memory:String(memory||'').slice(0,140)}
 }
@@ -301,10 +301,13 @@ function localMum(view){
  theories.sort((a,b)=>b.confidence-a.confidence);theories.length=Math.min(theories.length,2);
  // Contradictions: her latest place or denial against what Mum can see.
  let contradiction=null,why='';
- const claimSet=[...claims.map(c=>({...c,id:last?.id})),...view.claims.map(c=>({...c,id:c.id}))];
+ // A place claim only clashes with a place clue from about the same time: she moves around.
+ const mins=t=>{const m=/(\d+):(\d+)\s*(AM|PM)/.exec(t||'');return m?(+m[1]%12+(m[3]==='PM'?12:0))*60+ +m[2]:null};
+ const near=(claim,clue)=>{const x=mins(claim),y=mins(clue);return x===null||y===null||(y>=x-20&&y<=x+5)};
+ const claimSet=[...claims.map(c=>({...c,id:last?.id,time:last?.time})),...view.claims.map(c=>({...c,id:c.id}))];
  for(const c of claimSet){
   const clash=view.clues.slice().reverse().find(cl=>cl.supports.some(sup=>
-   (c.slot==='where'&&c.value&&sup.slot==='where'&&sup.values.length===1&&!sup.values.includes(c.value)&&['UPI alert','Call noise','Live location','Photo'].includes(cl.source))||
+   (c.slot==='where'&&c.value&&sup.slot==='where'&&sup.values.length===1&&!sup.values.includes(c.value)&&['UPI alert','Call noise','Live location','Photo'].includes(cl.source)&&near(c.time,cl.time))||
    (c.denies&&c.secret&&sup.secret===c.secret&&sup.values.length===1&&(c.slot===null||sup.slot===c.slot))));
   if(clash&&c.id){contradiction={ids:[c.id,clash.id],why:'"'+c.text+'" against '+clash.source};why=clash.source.toLowerCase()+' says otherwise';break}
  }

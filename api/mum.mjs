@@ -15,7 +15,7 @@ export function buildPrompt(view){
   '- comfort 0 to 100: how reassured Ma is by the daughter\'s LATEST message. Specific, safe, believable details score high. Vague or repeated stock replies score low.',
   '- claims: factual claims in the daughter\'s LATEST message only, each {"text","secret","slot","value","denies"}. value must be a candidate id or null. denies is true when she denies a secret.',
   '- theories: at most 2 new guesses {"secret","slot","value","clueId","confidence"}. clueId must be a listed clue whose supports include that exact secret, slot and value. Confidence 70 or more is an accusation: right ones lock the box, wrong ones cost Ma. Below 70 is a suspicion. Skip locked boxes and ruledOut values.',
-  '- contradiction: {"ids":[id1,id2],"why":"short reason"} only when two listed entries (clue c#, message m#, claim k#) truly conflict, otherwise null.',
+  '- contradiction: {"ids":[id1,id2],"why":"short reason"} only when two listed entries (clue c#, message m#, claim k#) truly conflict, otherwise null. A place claim only conflicts with a place clue from the same moment (up to 20 minutes before it, or 5 after), because she moves around.',
   '- move: text, call, askPhoto, liveLocation, bluff or hint. hint means Ma hints at a gift she secretly wants without naming it.',
   '- dream: maze, pigeon, wrongtrain or autos, what Ma imagines. draft: a tender private text Ma types and deletes, at most 110 characters.',
   'Return only one JSON object with exactly these keys: {"message":"","mood":"calm|worried|suspicious|angry|relieved","comfort":0,"claims":[],"theories":[],"contradiction":null,"move":"text","dream":"maze","draft":""}',

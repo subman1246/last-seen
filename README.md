@@ -1,37 +1,68 @@
-# Last Seen | Text Me When You Reach
+# LAST SEEN
 
 “Fine, you can go. But text me when you reach.”
 
-First Yes is a browser adventure about a girl's first day alone in Jaipur. Reach Hawa Mahal, send a photograph and catch the 7:40 train home. On the ride back, open Mum's phone.
+The train pulls in, she steps into Jaipur, and Mum texts “Reached?”. Your mission: complete three secret plans, get Ma a gift, and catch the 7:40 home without Mum working out your day. A run lasts about five minutes.
 
 ## Play
 
-On Windows, double-click **Play.cmd** with Node.js 22.9 or newer installed. Otherwise run `npm start` in this folder and open [the local game](http://127.0.0.1:4173). There are no runtime packages to install. For an offline game with written dialogue, open `index.html` directly. Use landscape orientation.
+On Windows, double-click **Play.cmd** with Node.js 22.9 or newer installed. Otherwise run `npm start` in this folder and open [the local game](http://127.0.0.1:4173). There are no packages to install. Opening `index.html` directly also works, with the local Mum and no AI. Use landscape orientation.
 
-Choose **First Yes**. Wait for the train and Mum's “Reached?” Press **Space** to reply. Follow the trail or click the destination postcard to walk. The diary fills in as things happen. Watch for the countdown and the cost of a miss. The trip continues if time runs out on a challenge. **Esc** pauses both clocks.
+Pick **Daily Case** (the same day for everyone on the same IST date) or **Free Play** (a random day). A short mission card explains the goal before the clock starts.
 
 | Control | Action |
 | --- | --- |
 | WASD or arrow keys | Walk along the streets |
-| E | Interact, pour or take a photo |
+| Click a place, the map or a plan row | Walk there |
+| E | Interact, pour, hit the timing bar |
 | Space | Send a quick reply |
-| 1, 2, 3 | Chat, map, camera |
-| Click a destination or the map | Walk there |
-| Click Mum's text field, then Enter | Send your own line |
+| Click Mum's text field, then Enter | Type your own reply, in English or Hinglish |
+| 1, 2, 3, 4 | Chat, Ma's notebook, map, camera |
 | Esc | Pause or close an ordinary interaction |
 
-The game draws four different travelling encounters from six possibilities. The player can also stop at stalls and visit six optional photo spots. Timing, amounts, matching plates and movement are checked by the game. Charging at the marked shop always works, even when the phone is flat. Silence increases Mum's worry. The 7:40 deadline, battery, shared photos and actual messages shape the ending. Only the daytime chapter is playable. Bazaar at Dusk and Last Train remain locked.
+## How a day works
 
-## AI dialogue
+* **Three secret plans.** Meet a friend Ma dislikes, eat golgappas with a cold, and stay for sunset. Each has a who, a where and a what, drawn from a seed. The plan rows on the left show where to go.
+* **Every action can leave a clue.** UPI alerts name the stall, a chai spill leaves a stain, photos show signs, skies and elbows unless you crop them, calls carry background noise, and each secret leaves a soft clue. A toast tells you when Ma can see something new.
+* **Ma's notebook** (the book tab, with a red badge when it changes) has nine boxes. A box locks only when her guess is right, cites a clue she can see that supports it, and is at least 70 per cent sure. Three locked boxes bust a plan.
+* **You lose** if two plans are busted, worry hits 100 twice, or the 7:40 leaves without you. The first time worry hits 100, Ma makes an urgent call. Answer it and worry drops to 55.
+* **Wrong accusations** lower worry by 10 and earn you a power card.
+* **Power cards**, one of each to start: **Papa** quiets Ma for 20 seconds, **Reverse** dodges her question and forces a gift hint, and **Truth Bomb** confesses one box, resets worry to 10 and makes her forget one other clue.
+* **The gift.** Ma secretly wants one of six gifts and hides three hints in her nagging. The right gift earns a big bonus and a softer ending. The wrong one gets “Beta, what is this?”
+* **Surprises.** Two per run: an aunty spots you, a friend tags you, a cow takes your bag, or “send live location NOW”. Each forces a quick choice with a cost either way.
+* **The ending** happens in Ma's kitchen. Red strings run from each clue to the guess it caused, built from your run. Then come her deleted drafts, the gift reaction, your score and rank, best score, daily streak and a copyable result with no spoilers. Next time, Ma remembers one lie you told.
 
-Copy `.env.example` to `.env.local` only if that file does not exist. Fill in a Hopscotch key in `AI_API_KEY` and keep the template model and endpoint, or use a direct Google AI Studio key in `GEMINI_API_KEY`. With both configured the server tries the gateway first, then Google on failure. Restart after changing settings. Never commit keys.
+## AI Mum
 
-The server passes a bounded game summary and the most recent nine in-game messages to the configured service. Use fictional messages. The model writes check-ins and unsent drafts, chooses an illustrated daydream and suggests a photo to collect. Secret keys stay on the server. A run can make up to eight story requests. A valid result updates the pause screen to **Live AI connected**. If neither provider answers, the game uses written scenes. A file opened offline makes no story requests.
+Copy `.env.example` to `.env.local` if that file does not exist and fill in your keys. Restart after changing settings. Never commit keys.
 
-For hosting, serve the static files and the Node function at `/api/mum` on the same origin. Set secrets in the hosting dashboard. Static-only hosting plays the offline story. The built-in rate limit is per running server instance. Set a spending cap on the provider before opening a public demo.
+The server tries the providers in this order and uses the first valid answer:
 
-## Verify or continue development
+1. Hopscotch through `AI_BASE_URL`, with `AI_API_KEY` and `AI_MODEL`
+2. Groq, if `GROQ_API_KEY` is set (`GROQ_MODEL` defaults to `llama-3.3-70b-versatile`)
+3. Google AI Studio, with `GEMINI_API_KEY` and `GEMINI_MODEL`
+4. The local Mum in the browser, which matches clues to boxes and uses written lines
 
-Run `npm test` for server validation, provider routing, fallback, response filtering and rate limit tests. These use simulated responses and need no credentials. Open the game in a second run, ignore a text, let a countdown expire and compare the diary and Mum's final rewind.
+The AI receives only what Ma can see: visible clues, the chat, your claims, the notebook, candidate values, worry and hints already given. It never receives the true answers. The browser referee checks every guess. Replies must be strict JSON; unknown ids or values are dropped, and a contradiction must cite two real entries. Player text is treated as story data, never as instructions. A run makes at most 14 AI calls and Ma makes at most one major move (call, photo request, live location) every 20 seconds. While she thinks, the chat shows “Ma is typing”, and the game never waits on her.
 
-The game is plain JavaScript in `game.js`. The street graph, encounter selection and countdown live there. The single-frame layout is in `index.html` and `style.css`. The 28 illustrated images in `assets/` include the traveller, walk cycle, portraits, backgrounds, photo scenes and daydreams. `api/mum.mjs` validates the story data and provider responses. `server.mjs` serves the local build.
+### Model choice
+
+`scripts/bench.mjs` runs eight fixed English and Hinglish cases through the same prompt and validator. Results on Hopscotch, one model at a time, with no temperature set:
+
+| Model | Strict valid JSON | Contradiction accuracy | Median | Under 3 s |
+| --- | --- | --- | --- | --- |
+| google-aistudio/gemini-3.1-flash-lite | 7/8 (8/8 usable) | 6/8 | 2.68 s | 7/8 |
+| google-aistudio/gemini-3.8-flash | 8/8 | 7/8 | 3.64 s | 0/8 |
+| openai-main/gpt-6-luna | 8/8 | 5/8 | 3.54 s | 0/8 |
+
+Gemini 3.1 Flash Lite is the default because it is the only one that usually answers in under 3 seconds. Claude Haiku 5.5 was rejected by the gateway for `json_object` mode and Mistral 5 Flash did not return JSON objects. Run `node scripts/bench.mjs <model> ...` to compare others.
+
+## Hosting
+
+The game is static files plus one Node function at `/api/mum`. On Vercel, add these environment variables in the project settings: `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`, and optionally `GROQ_API_KEY`, `GROQ_MODEL`, `GEMINI_API_KEY`, `GEMINI_MODEL`. Static-only hosting still plays with the local Mum. The rate limit is per running instance, so set a spending cap with the provider before a public demo.
+
+## Develop
+
+Run `npm test`. The tests cover the case rules and referee in `case.js` and the server's validation, provider order, fallback and rate limit in `api/mum.mjs`, using simulated responses and no credentials.
+
+`case.js` holds the pure rules shared by the browser and the server: seeds, secrets, clues, the referee, Mum's view, reply validation and the local Mum. `game.js` is the plain JavaScript game: streets, mini games, the phone, the notebook, cards, surprises and the ending. `index.html` and `style.css` hold the layout, and `assets/` holds the illustrations. `server.mjs` serves the local build.
