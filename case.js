@@ -167,8 +167,166 @@ function resultText(run,{won,score:sc,clock,giftRight}){
   (won?'🚆 Caught the 7:40 at '+fmt(clock):'🚫 '+({busted:'Busted',worry:'Ma called Papa',train:'Missed the 7:40'}[run.over]||'Day over'))+(giftRight?' · 🎁 Ma loved the gift':''),
   'Score '+sc.total+' · '+sc.rank].join('\n')
 }
-const LastSeen={START,SUNSET,TRAIN,FRIENDS,FRIEND_NOTES,PLACES,SECRETS,SLOTS,BOXES,GIFTS,HINTS,SURPRISES,CARDS,
+// ---- Mum's mind. Everything below sees only what Mum can see: never run.truth. ----
+const MOODS=['calm','worried','suspicious','angry','relieved'],MOVES=['text','call','askPhoto','liveLocation','bluff','hint'],MAJOR=['call','askPhoto','liveLocation'],DREAMS=['maze','pigeon','wrongtrain','autos'];
+const label=v=>FRIENDS[v]||PLACES[v]||Object.values(SECRETS).map(s=>s.whats[v]).find(Boolean)||String(v);
+function valueOk(secret,slot,value){
+ if(slot==='where')return !!PLACES[value];if(slot==='who')return !!FRIENDS[value];
+ if(slot==='what')return !!SECRETS[secret]?.whats[value];return false
+}
+const str=(v,n)=>typeof v==='string'?v.replace(/[\x00-\x1f<>]/g,' ').replace(/\s*[\u2014\u2013]\s*/g,', ').replace(/\s+/g,' ').trim().slice(0,n):'';
+const idOk=v=>typeof v==='string'&&/^[ckm]\d{1,3}$/.test(v);
+function mumView(run,{event='reply',clock=START,chat=[],memory=''}={}){
+ return {event,time:fmt(clock),worry:Math.round(run.worry),
+  clues:run.clues.filter(c=>c.visible).slice(-20).map(({id,time,source,text,supports})=>({id,time,source,text,supports})),
+  chat:chat.slice(-10).map(m=>({id:m.id,from:m.me?'daughter':'ma',time:m.time,text:String(m.text).slice(0,160)})),
+  claims:run.claims.slice(-8).map(({id,msg,text,secret,slot,value,denies})=>({id,msg,text,secret,slot,value,denies})),
+  notebook:Object.fromEntries(BOXES.map(k=>{const b=run.boxes[k];return [k,{state:b.state,value:b.value||null,clueId:b.clueId||null,confidence:b.confidence||0,ruledOut:b.ruledOut.slice()}]})),
+  hints:run.hintsGiven.slice(0,3),memory:String(memory||'').slice(0,140)}
+}
+// The server accepts only a bounded, well-formed view. Anything else is dropped.
+function cleanView(v){
+ if(!v||typeof v!=='object'||!['reply','clue','idle','call','photo','start'].includes(v.event))return null;
+ const clues=(Array.isArray(v.clues)?v.clues:[]).slice(-20).filter(c=>idOk(c?.id)&&c.id[0]==='c').map(c=>({id:c.id,time:str(c.time,9),source:str(c.source,40),text:str(c.text,220),supports:cleanSupports(c.supports)}));
+ const chat=(Array.isArray(v.chat)?v.chat:[]).slice(-10).filter(m=>idOk(m?.id)&&m.id[0]==='m').map(m=>({id:m.id,from:m.from==='daughter'?'daughter':'ma',time:str(m.time,9),text:str(m.text,160)}));
+ const claims=(Array.isArray(v.claims)?v.claims:[]).slice(-8).filter(k=>idOk(k?.id)&&k.id[0]==='k').map(k=>cleanClaim(k,k.id,idOk(k.msg)?k.msg:null)).filter(Boolean);
+ const notebook={};
+ for(const key of BOXES){
+  const b=v.notebook?.[key]||{},[s,k]=key.split('.'),ok=x=>candidates(key).includes(x);
+  notebook[key]={state:['unknown','suspected','locked'].includes(b.state)?b.state:'unknown',value:ok(b.value)?b.value:null,clueId:idOk(b.clueId)?b.clueId:null,
+   confidence:clamp(Math.round(Number(b.confidence)||0),0,100),ruledOut:(Array.isArray(b.ruledOut)?b.ruledOut:[]).filter(ok)};
+  if(!valueOk(s,k,notebook[key].value))notebook[key].value=null
+ }
+ return {event:v.event,time:str(v.time,9),worry:clamp(Math.round(Number(v.worry)||0),0,100),clues,chat,claims,notebook,
+  hints:(Array.isArray(v.hints)?v.hints:[]).slice(0,3).map(h=>str(h,120)).filter(Boolean),memory:str(v.memory,140)}
+}
+function cleanClaim(k,id,msg){
+ const text=str(k?.text,120);if(!text)return null;
+ const secret=SECRETS[k.secret]?k.secret:null,slot=SLOTS.includes(k.slot)?k.slot:null,value=slot&&valueOk(secret,slot,k.value)?k.value:null;
+ return {...(id?{id}:{}),...(msg?{msg}:{}),text,secret,slot,value,denies:k.denies===true}
+}
+// Strict check of a reply from the AI, or from the local Mum. Unknown ids and values are rejected.
+function validateMum(view,raw){
+ const errors=[];let d=raw;
+ if(typeof d==='string'){try{d=JSON.parse(d.trim().replace(/^```(?:json)?\s*|\s*```$/g,''))}catch{return {ok:false,strict:false,errors:['not JSON']}}}
+ if(!d||typeof d!=='object'||Array.isArray(d))return {ok:false,strict:false,errors:['not an object']};
+ for(const k of ['message','mood','comfort','claims','theories','contradiction','move','dream','draft'])if(!(k in d))errors.push('missing '+k);
+ const message=str(d.message,220);if(!message)errors.push('message');
+ const mood=MOODS.includes(d.mood)?d.mood:(errors.push('mood'),'worried');
+ const comfort=typeof d.comfort==='number'&&isFinite(d.comfort)?clamp(Math.round(d.comfort),0,100):(errors.push('comfort'),40);
+ const ids=new Set([...view.clues.map(c=>c.id),...view.chat.map(m=>m.id),...view.claims.map(k=>k.id)]);
+ const claims=[];
+ for(const k of Array.isArray(d.claims)?d.claims.slice(0,3):(errors.push('claims'),[])){
+  const c=cleanClaim(k);if(!c){errors.push('claim');continue}
+  if(k.value!=null&&!c.value)errors.push('claim value '+k.value);
+  claims.push(c)
+ }
+ const theories=[];
+ for(const t of Array.isArray(d.theories)?d.theories.slice(0,3):(errors.push('theories'),[])){
+  const key=t?.secret+'.'+t?.slot,box=view.notebook[key],clue=view.clues.find(c=>c.id===t?.clueId);
+  if(!box||!candidates(key).includes(t.value)){errors.push('theory value '+key+'='+t?.value);continue}
+  if(!clue){errors.push('theory clue '+t.clueId);continue}
+  if(!supports(clue,t.secret,t.slot,t.value)){errors.push('theory unsupported '+t.clueId);continue}
+  if(box.state==='locked'||box.ruledOut.includes(t.value)){errors.push('theory repeats '+key);continue}
+  theories.push({secret:t.secret,slot:t.slot,value:t.value,clueId:t.clueId,confidence:clamp(Math.round(Number(t.confidence)||0),0,100)})
+ }
+ let contradiction=null;const cd=d.contradiction;
+ if(cd!==null&&cd!==undefined){
+  const pair=Array.isArray(cd?.ids)?cd.ids:[cd?.a,cd?.b];
+  if(pair.length===2&&pair[0]!==pair[1]&&pair.every(x=>ids.has(x)))contradiction={ids:pair.slice(),why:str(cd.why,140)};
+  else errors.push('contradiction ids')
+ }
+ const move=MOVES.includes(d.move)?d.move:(errors.push('move'),'text');
+ const dream=DREAMS.includes(d.dream)?d.dream:(errors.push('dream'),'maze');
+ const draft=str(d.draft,140);if(!draft)errors.push('draft');
+ return {ok:!!message,strict:errors.length===0,errors,out:{message,mood,comfort,claims,theories,contradiction,move,dream,draft}}
+}
+// Reads a daughter's message, in English or Hinglish, for claims about where, who and what.
+const ALIASES={station:['station','junction','platform'],chai:['chai stall','chai wala','chaiwala','tea stall'],breakfast:['kachori'],auto:['auto stand','auto mein','in the auto','in an auto'],
+ market:['johari','bazaar','bazar','market'],charge:['charging','charger'],palace:['hawa mahal','palace'],mural:['peacock','mural'],books:['bookshop','book shop','books','kitaab'],
+ stepwell:['stepwell','baori','baoli'],roof:['rooftop','roof','terrace','chhat'],lake:['lake','ghat','jal mahal']};
+function extractClaims(text){
+ const t=' '+String(text).toLowerCase().replace(/[^a-z0-9 ]+/g,' ')+' ',out=[],has=w=>t.includes(' '+w+' ')||t.includes(' '+w);
+ const neg=/\b(no|not|never|nahi|nahin|nai|didn t|didnt|haven t|mat)\b/.test(t);
+ for(const [p,words] of Object.entries(ALIASES))if(words.some(has)){out.push({text:'Says she is at '+PLACES[p],secret:null,slot:'where',value:p,denies:false});break}
+ for(const f of Object.keys(FRIENDS))if(has(f))out.push({text:(neg?'Says she is not with ':'Mentions ')+FRIENDS[f],secret:null,slot:'who',value:neg?null:f,denies:neg});
+ if(/\b(alone|akeli|akela|by myself|koi nahi)\b/.test(t))out.push({text:'Says she is alone',secret:'meet',slot:'who',value:null,denies:true});
+ if(/(golgapp|pani ?puri|puchk|chaat|street food)/.test(t)&&neg)out.push({text:'Denies eating golgappas',secret:'golgappa',slot:null,value:null,denies:true});
+ if(/(before dark|before sunset|not staying|leaving now|nikal rahi|nikal gayi)/.test(t))out.push({text:'Says she is leaving before sunset',secret:'sunset',slot:null,value:null,denies:true});
+ return out.slice(0,3)
+}
+function comfortOf(text){
+ const t=String(text).toLowerCase();let c=32;
+ if(extractClaims(t).some(k=>k.slot==='where'&&k.value))c+=22;
+ if(/(ate|eat|khana|kha li|kha liya|lunch|breakfast|kachori|water|paani)/.test(t))c+=12;
+ if(/(safe|theek|fine|okay|ok |don.t worry|chinta mat)/.test(t))c+=8;
+ if(t.length>34)c+=10;if(t.length<9)c-=16;if(/(\?\?|lol|chill|relax)/.test(t))c-=8;
+ return clamp(c,0,100)
+}
+const LINES={
+ accuse:{who:['{v}? Of all people, {v}? Beta, I know.','So {v} is in Jaipur too. Interesting. Very interesting.'],where:['{v}, hmm? Mothers know these things.','You are near {v}, na? Don\'t act smart with me.'],what:['{v}? I was not born yesterday, beta.','{v}. I can see it from here.']},
+ bluff:['Sharma aunty\'s cousin lives near {v}. She sees everything, you know.','Someone just told me {v}. Should I believe them or you?','Funny. My friend\'s daughter mentioned {v} today.'],
+ contradiction:['You said "{a}". But {b}. Explain that, madam.','"{a}"? Then why does {b}? I am waiting.'],
+ askPhoto:['Send me a photo right now. Proof of life.','Photo bhejo, abhi. I want to see your face.'],
+ liveLocation:['Send live location NOW. No arguments.','Location share karo. Abhi ke abhi.'],
+ call:['Pick up. I am calling.','Calling you. Phone uthao.'],
+ hint:['Anyway, forget me. I am just your old mother.','Leave it. Nobody asks what I want.'],
+ warm:['Accha. Good. Keep telling me like this.','Okay, that I believe. Drink water.','See, when you tell me properly I don\'t worry.'],
+ cold:['Hmm. Short answers make me nervous.','"Fine" is not an answer, beta.','Itna chhota reply? Who is with you?'],
+ low:['Did you drink water?','Are you wearing the shawl or is it in the bag?','Did you eat something proper or only Instagram?'],
+ mid:['Why so quiet? Silence makes me imagine things.','Who all are with you? Names, please.','Your Papa is asking. I said you are fine. Am I right?'],
+ high:['Beta, answer me. I am counting the minutes.','If you don\'t reply soon I am calling Papa.'],
+ memory:['Last time you told me "{v}". I checked. Don\'t try that today.']
+};
+const DRAFTS=['I made two cups of tea again. Yours is getting cold.','I nearly called the Jaipur police. Then I laughed at myself.','You looked so grown up at the station. When did that happen?','I keep your old school bag in the cupboard still.'];
+function pickLine(list,n){return list[Math.abs(n)%list.length]}
+function localMum(view){
+ const n=view.chat.length+view.clues.length,last=view.chat.filter(m=>m.from==='daughter').at(-1),fresh=view.event==='reply'&&last;
+ const claims=fresh?extractClaims(last.text):[];
+ const theories=[];
+ for(const key of BOXES){
+  const box=view.notebook[key];if(box.state==='locked')continue;
+  const [s,k]=key.split('.'),votes={},cite={};
+  for(const c of view.clues)for(const sup of c.supports)if(sup.secret===s&&sup.slot===k)for(const v of sup.values){
+   if(box.ruledOut.includes(v))continue;votes[v]=(votes[v]||0)+1/sup.values.length;
+   if(!cite[v]||sup.values.length<=cite[v].n)cite[v]={id:c.id,n:sup.values.length}
+  }
+  const ranked=Object.keys(votes).sort((a,b)=>votes[b]-votes[a]);if(!ranked.length)continue;
+  const top=ranked[0],tie=ranked[1]&&votes[ranked[1]]===votes[top];
+  let conf=votes[top]>=1&&!tie?Math.min(90,72+Math.round((votes[top]-1)*12)):tie?48:58;
+  if(view.worry>=65&&conf<70&&conf>=48)conf=72; // a panicking mother guesses
+  if(box.state==='suspected'&&box.value===top&&conf<=box.confidence)continue;
+  theories.push({secret:s,slot:k,value:top,clueId:cite[top].id,confidence:conf})
+ }
+ theories.sort((a,b)=>b.confidence-a.confidence);theories.length=Math.min(theories.length,2);
+ // Contradictions: her latest place or denial against what Mum can see.
+ let contradiction=null,why='';
+ const claimSet=[...claims.map(c=>({...c,id:last?.id})),...view.claims.map(c=>({...c,id:c.id}))];
+ for(const c of claimSet){
+  const clash=view.clues.slice().reverse().find(cl=>cl.supports.some(sup=>
+   (c.slot==='where'&&c.value&&sup.slot==='where'&&sup.values.length===1&&!sup.values.includes(c.value)&&['UPI alert','Call noise','Live location','Photo'].includes(cl.source))||
+   (c.denies&&c.secret&&sup.secret===c.secret&&sup.values.length===1&&(c.slot===null||sup.slot===c.slot))));
+  if(clash&&c.id){contradiction={ids:[c.id,clash.id],why:'"'+c.text+'" against '+clash.source};why=clash.source.toLowerCase()+' says otherwise';break}
+ }
+ const comfort=fresh?comfortOf(last.text):Math.max(10,40-view.worry/3);
+ const top=theories[0];let move='text',message;
+ if(contradiction){
+  const a=claimSet.find(c=>c.id===contradiction.ids[0]);
+  message=pickLine(LINES.contradiction,n).replace('{a}',a?.text||'that').replace('{b}','the '+why);
+ }else if(top&&top.confidence>=70)message=pickLine(LINES.accuse[top.slot],n).replaceAll('{v}',label(top.value));
+ else if(top){move='bluff';message=pickLine(LINES.bluff,n).replace('{v}',label(top.value))}
+ else if(view.memory&&!view.chat.some(m=>m.from==='ma'&&m.text.startsWith('Last time')))message=pickLine(LINES.memory,0).replace('{v}',view.memory);
+ else if(view.worry>=80){move='call';message=pickLine(LINES.call,n)}
+ else if(view.worry>=62&&view.event!=='reply'){move=n%2?'askPhoto':'liveLocation';message=pickLine(LINES[move],n)}
+ else if(view.event==='idle'&&view.hints.length<3){move='hint';message=pickLine(LINES.hint,n)}
+ else if(fresh)message=pickLine(comfort>=55?LINES.warm:LINES.cold,n);
+ else message=pickLine(view.worry>=65?LINES.high:view.worry>=35?LINES.mid:LINES.low,n);
+ const mood=contradiction||top?.confidence>=70?'suspicious':view.worry>=80?'angry':comfort>=60?'relieved':view.worry>=40?'worried':'calm';
+ return {message,mood,comfort,claims,theories,contradiction,move,dream:DREAMS[n%4],draft:pickLine(DRAFTS,n)}
+}
+const LastSeen={START,SUNSET,TRAIN,FRIENDS,FRIEND_NOTES,PLACES,SECRETS,SLOTS,BOXES,GIFTS,HINTS,SURPRISES,CARDS,MOODS,MOVES,MAJOR,DREAMS,
  fmt,rng,shuffle,istDate,dayBefore,freeSeed,candidates,makeCase,newRun,addClue,supports,whereSupports,secretClue,judge,
- setWorry,answerCall,missCall,complete,canBoard,checkTrain,useCard,truthBomb,lockedCount,score,nextStreak,resultText,isBusted};
+ setWorry,answerCall,missCall,complete,canBoard,checkTrain,useCard,truthBomb,lockedCount,score,nextStreak,resultText,isBusted,
+ label,mumView,cleanView,validateMum,extractClaims,comfortOf,localMum};
 root.LastSeen=LastSeen;
 })(globalThis);
