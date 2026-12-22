@@ -209,3 +209,17 @@ kbd{font:600 .88cqw var(--sans);background:#184d4d;border:1px solid #c8ba8c7a;bo
 .figured.small li{font-size:.78cqw;line-height:1.35;padding:.35cqh 0 .5cqh;border-bottom:2px solid #c8261d;margin-bottom:.5cqh}
 .figured.small li b{color:#c8261d;font-size:.95cqw}
 .figured.small .sum{font-size:.82cqw;font-weight:700;margin:.4cqh 0 0}.figured.small .none{font-size:.8cqw;margin:.2cqh 0}
+/* New mini games: Family Group pop-ups, the voice note lane and the bangle maker */
+.fgWrap{position:relative;height:24cqh;border-radius:.65cqw;overflow:hidden}
+.fgWrap .scene{height:100%;width:100%;object-fit:cover;margin:0;filter:brightness(.75)}
+.fgDel{position:absolute;left:12%;right:12%;bottom:6%;margin:0}
+.fgPop{position:absolute;left:calc(8% + var(--i)*5%);right:calc(14% - var(--i)*2%);bottom:calc(4% + var(--i)*9%);display:flex;align-items:center;gap:.6em;text-align:left;font-size:.92cqw;background:#fffdf6;border:2px solid #664620;border-radius:.5cqw;padding:.55em .8em;box-shadow:0 .5cqh 1.2cqh #0006;transform:rotate(calc((var(--i) - 1.5)*1.4deg));z-index:2}
+.fgPop b,.vnNoise b,.bgPick b{font:800 .75cqw var(--sans);background:#201c19;color:#ffbf1b;border-radius:.3cqw;padding:.05em .4em}
+.fgPop i{margin-left:auto;font-style:normal;font-weight:800;color:#a33b1d}
+.vnLane{position:relative;height:18cqh;border-radius:.65cqw;background:linear-gradient(90deg,#f3e3c4,#e9cfa0);border:2px solid #b98a4e;overflow:hidden}
+.vnNoise{position:absolute;left:0;visibility:hidden;font-size:.9cqw;padding:.3em .6em;white-space:nowrap}
+.vnNoise:nth-child(1){top:4%}.vnNoise:nth-child(2){top:23%}.vnNoise:nth-child(3){top:42%}.vnNoise:nth-child(4){top:61%}.vnNoise:nth-child(5){top:78%}
+.vnMic{position:absolute;right:2%;top:50%;transform:translateY(-50%);width:3.2cqw;height:3.2cqw;border-radius:50%;background:#a33b1d;color:#fff;display:grid;place-items:center}.vnMic svg{width:55%}
+.bgShow{display:block;text-align:center;font-size:1.8cqw;margin:1cqh auto;min-width:16cqw}
+.bgShow.red,.bgPick.red{color:#c8261d}.bgShow.green,.bgPick.green{color:#21804a}.bgShow.blue,.bgPick.blue{color:#2357b8}.bgShow.gold,.bgPick.gold{color:#a77a06}
+.bgPick{font-weight:800}

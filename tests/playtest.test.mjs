@@ -46,3 +46,16 @@ test('walking speed: 110 on foot, 180 by auto, a 12 s boost that refreshes but n
  assert.match(game,/Feeling good! Faster for 12s/);
  assert.match(fn('resolveEncounter'),/if\(won\)boost\(\)/);assert.match(fn('completeSecret'),/boost\(\)/);
 });
+
+test('new mini games: timers, fail clues, and only the Golgappe shout supports a box',()=>{
+ assert.match(game,/group:\{name:'Galti se Family Group',[^}]*seconds:9/);assert.match(game,/voice:\{name:'Shh, Voice Note',[^}]*seconds:9/);assert.match(game,/bangle:\{name:'Bangle Maker',[^}]*seconds:12/);
+ const m=fn('missClue');
+ assert.match(m,/Cute! Who is with her\?/);assert.match(m,/new bangles jingling/);
+ assert.equal((m.match(/supports:\[\]/g)||[]).length,2,'Mausi and the bangles support nothing');
+ assert.match(m,/n\[0\]==='golgappe'&&here&&L\.SECRETS\.golgappa\.places\.includes\(here\)\?\[\{secret:'golgappa',slot:'where',values:\[here\]\}\]:\[\]/);
+ for(const n of ['horn','bell','camel','scooter','golgappe'])assert.match(game,new RegExp("\\['"+n+"',"));
+ assert.match(fn('coins'),/rush\(15,/);assert.match(fn('coins'),/paid\(pay,'upi'\)/);
+ // A golgappa shout alone is one kind of evidence: never enough to accuse.
+ const run=L.newRun('shout'),c=L.addClue(run,{source:'Voice note',text:'shout',at:700,supports:[{secret:'golgappa',slot:'where',values:['market']}]});
+ assert.notEqual(L.judge(run,{secret:'golgappa',slot:'where',value:'market',clueId:c.id,confidence:99}).result,'locked');
+});

@@ -78,9 +78,23 @@ const giftPrices={bangles:120,dupatta:150,jhumkas:140,mug:90,juttis:130,ghewar:1
 // Street encounters spring on the walk. Missing one costs time; a failed power bank silences the phone.
 const events={
  charge:{name:'Borrow a power bank',miss:'Lost the power bank',seconds:9,cost:10,ico:'bolt'},
- scooter:{name:'Scooter coming!',miss:'Stuck in traffic',seconds:6,cost:10,ico:'auto'}
+ scooter:{name:'Scooter coming!',miss:'Stuck in traffic',seconds:6,cost:10,ico:'auto'},
+ group:{name:'Galti se Family Group',miss:'Mausi saw the selfie',seconds:9,cost:5,ico:'chat'},
+ voice:{name:'Shh, Voice Note',miss:'Ma heard it',seconds:9,cost:5,ico:'sound'},
+ bangle:{name:'Bangle Maker',miss:'Ma heard new bangles',seconds:12,cost:5,ico:'gift'}
 };
-function strideUntilNext(){return 330+Math.random()*160}
+// The new mini games. Only the Golgappe shout supports a box (golgappa, where, at a golgappa place); the rest are soft clues Ma can see but never cite.
+const POPUPS=['Mausi is typing...','Rate this chat: 5 stars?','Storage almost full!','Chacha forwarded: Good Morning rose','Turn on chat backup?','Bua reacted with a heart'];
+const NOISES=[['horn','Pom pom!','A loud auto horn honks in your voice note.'],['bell','Ding dong','Temple bells ring in the background of your voice note.'],['camel','Grrumph','A camel grunts somewhere in your voice note.'],['scooter','Vroom','A scooter zooms past in your voice note.'],['golgappe','"Golgappe!"','A man shouts "Golgappe!" right behind you in your voice note.']];
+const BANGLES=[['red','\u25cf'],['green','\u25a0'],['blue','\u25b2'],['gold','\u25c6']];
+function missClue(){
+ if(act.id==='group')leave({source:'Family group',text:'Mausi replied in the family group: "Cute! Who is with her?"',supports:[]});
+ if(act.id==='voice'){const n=NOISES[act.missed??act.order.find(i=>!act.gone.has(i))],here=near()?.id;
+  leave({source:'Voice note',text:n[2],supports:n[0]==='golgappe'&&here&&L.SECRETS.golgappa.places.includes(here)?[{secret:'golgappa',slot:'where',values:[here]}]:[]})}
+ if(act.id==='bangle')leave({source:'Call noise',text:'Ma heard new bangles jingling on your wrist.',supports:[]});
+}
+// Encounters are spread out: about 9 to 13 seconds of walking between them.
+function strideUntilNext(){return 700+Math.random()*300}
 function drawTimer(){
  const secs=Math.ceil(act.left), n=$('rushCount');
  if(!n)return;
@@ -108,7 +122,7 @@ function startEncounter(id){
 }
 function resolveEncounter(won,message){
  const {id,path,goal}=act,info=events[id];
- if(!won){g.clock+=info.cost;message=info.miss+' · +'+info.cost+' min';tone(340,135,.38,.055);if(id==='charge')silence()}
+ if(!won){missClue();g.clock+=info.cost;message=info.miss+' · +'+info.cost+' min';tone(340,135,.38,.055);if(id==='charge')silence()}
  closeCard();aim(goal);g.path=path||[];g.rest=1.2;toast(message);logDay();if(won)boost();
 }
 const lanes=[],nodes=[],edges=[];
@@ -823,7 +837,9 @@ function paid(o,method){
 }
 function coins(o){
  card('coins',o.title,'<p>Pay exactly ₹'+o.price+' with the coins and notes below.</p><div class="plate" id="paid">₹0 / ₹'+o.price+'</div><div class="flex">'+[5,10,20,50].map(c=>'<button data-action="coin" data-v="'+c+'">₹'+c+'</button>').join('')+'</div><button class="quiet" data-action="resetCash">Start over</button>',o.sub||'Cash');
- Object.assign(act,{total:o.price,paid:0,pay:o})
+ Object.assign(act,{total:o.price,paid:0,pay:o});
+ // 15 seconds to count it out, or the shopkeeper wants UPI, which leaves the normal payment alert.
+ rush(15,'Exact change &nbsp; / &nbsp; UPI if time runs out',()=>{const pay=act.pay;toast('Too slow. The shopkeeper makes you pay by UPI.');paid(pay,'upi')})
 }
 function chaiGame(){card('chai','Just the right pour',scene('chai')+'<p>Press E when the line hits green. Don’t spill. Ma notices stains.</p>'+bar(40,65)+wide('pour','Pour chai · ₹15 &nbsp; [E]'),'Chai stall')}
 function breakfastGame(){
@@ -875,6 +891,19 @@ function openGame(id){
  const urgent=g.battery>0&&near()?.id!=='charge';
  card(id,urgent?'A power bank, quick!':'A little more battery','<div class="powerPlug">'+icon('bolt')+'<b>'+Math.ceil(g.battery)+'%</b></div><p>'+(urgent?'A student lends you her power bank.':'The shopkeeper has a spare cable.')+' Tap the letters in order. Get it wrong and the phone shorts out.</p><div id="sequence" class="plate"></div><div class="flex">'+['A','B','C'].map(c=>'<button data-action="wire" data-v="'+c+'">'+c+'</button>').join('')+'</div>','Charging point · Free');
  act.seq=L.shuffle(['A','B','C'],Math.random);act.idx=0;$('sequence').textContent=act.seq.join('  →  ');return
+ }
+ if(id==='group'){
+  card(id,'Galti se Family Group','<p>Your golgappa selfie just went to <b>Family (42)</b>. Close the 4 pop-ups, then delete it for everyone. Keys 1 to 4, then E.</p><div class="fgWrap">'+scene('breakfast')+'<button class="wide fgDel" data-action="unsend">'+icon('x')+'Delete for everyone &nbsp;[E]</button>'+L.shuffle(POPUPS,Math.random).slice(0,4).map((t,i)=>'<button class="fgPop" data-action="popup" data-v="'+i+'" style="--i:'+i+'"><b>'+(i+1)+'</b>'+esc(t)+'<i>\u2715</i></button>').join('')+'</div>','Family group');
+  act.open=4;return
+ }
+ if(id==='voice'){
+  card(id,'Shh, Voice Note','<p>Ma wants a voice note. Tap each noise before it reaches the mic. Keys 1 to 5.</p><div class="vnLane">'+NOISES.map((n,i)=>'<button class="vnNoise" data-action="noise" data-v="'+i+'"><b>'+(i+1)+'</b>'+esc(n[1])+'</button>').join('')+'<span class="vnMic">'+icon('sound')+'</span></div><div class="balance"><i class="needle vnRec" style="left:0"></i></div>','Recording');
+  act.order=L.shuffle([0,1,2,3,4],Math.random);act.gone=new Set();act.missed=null;
+  act.start=Object.fromEntries(act.order.map((n,k)=>[n,.3+k*1.25]));return
+ }
+ if(id==='bangle'){
+  card(id,'Bangle Maker','<p>The bangle maker shows a pattern of 4. Watch, then repeat it. Keys 1 to 4.</p><div class="bgShow plate" id="bgShow">Watch...</div><div class="flex">'+BANGLES.map((b,i)=>'<button class="bgPick '+b[0]+'" data-action="bangle" data-v="'+i+'" disabled><b>'+(i+1)+'</b> '+b[1]+' '+b[0]+'</button>').join('')+'</div>','Bangle stall');
+  act.seq=Array.from({length:4},()=>Math.floor(Math.random()*4));act.idx=0;act.shown=-1;return
  }
  if(id==='scooter'){
  const side=Math.random()<.5?'left':'right';
@@ -1013,6 +1042,10 @@ function action(a,v,btn){
  case 'dodge':
  if(v!==act.safe){resolveEncounter(false);break}
  resolveEncounter(true,'Clear of the scooter!');break;
+ case 'popup':btn.remove();act.open--;tone(520,700,.08,.04);break;
+ case 'unsend':if(act.open>0){fail('Close the pop-ups first.');break}resolveEncounter(true,'Deleted for everyone. Nobody saw. Probably.');break;
+ case 'noise':if(act.gone.has(+v))break;act.gone.add(+v);btn.style.visibility='hidden';tone(880,520,.08,.04);if(act.gone.size===5)resolveEncounter(true,'Clean voice note. Just birds and you.');break;
+ case 'bangle':if(act.shown<4)break;if(+v!==act.seq[act.idx]){fail('Wrong bangle!');resolveEncounter(false);break}act.idx++;tone(700+v*90,700+v*90,.1,.04);$('bgShow').textContent=act.idx+' of 4';if(act.idx===4)resolveEncounter(true,'Perfect set. The bangle maker is impressed.');break;
  case 'pour':
  if(act.pos<40||act.pos>65){
   if(!g.stained){g.stained=true;leave({source:'Chai stain',text:'A brown chai stain on your sleeve. Ma will spot it on any video call.',supports:L.whereSupports('chai')});fail('Spilled! That will stain. Try again.')}
@@ -1068,15 +1101,18 @@ function key(k){
  if(paused)return;
  if(k===' '){reply();return}
  if(act?.id==='scooter'&&['ArrowLeft','ArrowRight','a','d'].includes(k)){action('dodge',['ArrowLeft','a'].includes(k)?'left':'right');return}
+ // Mini games take number keys before the phone tabs do.
+ if(act&&['group','voice','bangle'].includes(act.id)&&/^[1-5]$/.test(k)){const b=panel.querySelector('[data-action="'+{group:'popup',voice:'noise',bangle:'bangle'}[act.id]+'"][data-v="'+(+k-1)+'"]');if(b&&!b.disabled)action(b.dataset.action,b.dataset.v,b);return}
+ if(act?.id==='charge'&&['a','b','c'].includes(k)){const b=[...panel.querySelectorAll('[data-action="wire"]')].find(x=>x.dataset.v===k.toUpperCase());if(b)action('wire',b.dataset.v,b);return}
  if(['1','2','3','4'].includes(k)){openTab(['','chat','notes','map','camera'][+k]);return}
- if(k==='e'){if(act){if(act.id==='chai')action('pour');if(act.id==='meet')action('hit')}else interact();return}
+ if(k==='e'){if(act){if(act.id==='chai')action('pour');if(act.id==='meet')action('hit');if(act.id==='group')action('unsend')}else interact();return}
  if(!act&&!g.ride)held.add(k)
 }
 const normal=e=>e.key.length===1?e.key.toLowerCase():e.key;
 window.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.target.tagName==='INPUT'){if(e.key==='Escape')e.target.blur();return}
- const k=normal(e);if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d','e','1','2','3','4','Escape','Enter'].includes(k)){
+ const k=normal(e);if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d','e','b','c','1','2','3','4','5','Escape','Enter'].includes(k)){
  if(k==='Enter'&&e.target.tagName==='BUTTON')return;
  e.preventDefault();if(!e.repeat)key(k)
  }
@@ -1243,6 +1279,14 @@ function live(dt){
   if(act.left<=0)act.onTimeout();
   else drawTimer()
  }
+ if(act?.id==='voice'){act.t+=dt;const lane=panel.querySelector('.vnLane');
+  panel.querySelector('.vnRec').style.left=clamp(act.t/events.voice.seconds,0,1)*100+'%';
+  for(const n of act.order){const el=lane?.querySelector('[data-v="'+n+'"]');if(!el||act.gone.has(n))continue;
+   const x=clamp((act.t-act.start[n])/2.6,0,1);el.style.left=(x*78)+'%';el.style.visibility=act.t>=act.start[n]?'visible':'hidden';
+   if(x>=1){act.missed=n;resolveEncounter(false);break}}}
+ if(act?.id==='bangle'&&act.shown<4){act.t+=dt;const k=Math.floor((act.t-.5)/.8),el=$('bgShow');
+  if(k>=0&&k<4&&k!==act.shown){act.shown=k;const b=BANGLES[act.seq[k]];el.className='bgShow plate '+b[0];el.textContent=(k+1)+'. '+b[1]+' '+b[0];tone(700+act.seq[k]*90,700+act.seq[k]*90,.12,.04)}
+  if(act.t-.5>=3.2){act.shown=4;el.className='bgShow plate';el.textContent='Your turn: 4 bangles';panel.querySelectorAll('.bgPick').forEach(b=>b.disabled=false)}}
  if(act&&['chai','meet'].includes(act.id)){
  act.t+=dt;act.pos=50+Math.sin(act.t*2.45-Math.PI/2)*47;
  const el=panel.querySelector('.needle');if(el)el.style.left=act.pos+'%'
