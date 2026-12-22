@@ -2,7 +2,7 @@
 
 “Fine, you can go. But text me when you reach.”
 
-The train pulls in, she steps into Jaipur, and Mum texts “Reached?”. Your mission: complete three secret plans, get Ma a gift, and catch the 7:40 home without Mum working out your day. A run lasts about five minutes.
+The train pulls in, she steps into Jaipur, and Mum texts “Reached?”. Your mission: complete three secret plans, get Ma a gift, and catch the 7:40 home without Mum working out your day. A run lasts up to about five minutes. Reach the sunset spot early and choose **Skip to sunset** to jump to 4:45 PM without draining your phone or increasing Ma's worry for the skipped time. Once the plans and gift are complete, tap **Walk to Jaipur Junction**. Select your platform and coach to board at night. No need to wait for 7:40 in real time.
 
 ## Play
 

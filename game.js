@@ -428,7 +428,7 @@ function updateHud(){
  else hint='Leaving the station…'
  }else if(mode==='city'&&!act){
  if(g.ride)hint='In the auto';
- else if(g.waiting)hint=icon('sun')+'Waiting for sunset · '+fmt(L.SUNSET);
+ else if(L.canBoard(g.run)&&p?.id!=='station'&&!g.path.length&&g.aim==='station'){hint=icon('train')+' Walk to Jaipur Junction';active=true}
  else if(p){hint='<kbd>E</kbd> '+p.name+(planHere(p.id)?' · plan here':'');active=true}
  else hint=icon('pin')+stops[g.aim].name+' · '+Math.ceil(dist(g,stops[g.aim])*.6)+' m'
  }
@@ -821,6 +821,7 @@ function aiStatus(){
  return g.ai?'Live AI · '+g.provider+' · '+g.calls+' of '+AI_LIMIT+' calls':'Local Mum until the AI answers'
 }
 function begin(kind){
+ $('play').classList.remove('leaving');$('departure').hidden=true;
  kind=kind||g?.run?.mode||'daily';
  audio();paused=false;act=null;mode='intro';page('play');$('paused').hidden=true;$('activity').hidden=true;$('call').hidden=true;$('toast').textContent='';
  const run=L.newRun(kind==='daily'?L.istDate():L.freeSeed(),kind);
@@ -892,7 +893,7 @@ function secretGame(s){
   pay({title:'Golgappas with '+who,html:scene('breakfast')+'<p>You have a cold. Ma said no street food. '+who+' already ordered: <b>'+what+'</b>.</p>',sub,price,coins:true,vendor:'Sharma Chaat Corner',item:t.what==='twelve'?'a full plate of golgappas':'golgappas',direct:true,
    supports:[...L.whereSupports(t.where),{secret:'golgappa',slot:'what',values:price===60?['twelve']:['spicy','icy']}],then:()=>completeSecret('golgappa','Sniff. Totally worth it.')})
  }else if(g.clock<L.SUNSET){
-  card('wait','Too early for sunset',scene(sceneArt[t.where])+'<p>'+who+' is on the way. The sun sets around '+fmt(L.SUNSET)+'. Waiting here makes the afternoon fly, and Ma waits too.</p>'+wide('wait','Wait here for sunset')+'<button class="quiet" data-action="close">Come back later</button>',sub)
+  card('wait','Sunset with '+who,scene(sceneArt[t.where])+'<p>'+who+' will meet you here at <b>'+fmt(L.SUNSET)+'</b>. Skip ahead without using battery or raising Ma’s worry.</p>'+wide('wait','Skip to sunset · '+fmt(L.SUNSET))+'<button class="quiet" data-action="close">Come back later</button>',sub)
  }else{
   card('sunset','Sunset with '+who,scene(sceneArt[t.where])+'<p><b>'+what+'.</b> Stay until the sun touches the roofs. Ma may text while you wait.</p><div class="balance"><i class="fill" id="sunFill"></i></div>'+wide('stay','Stay for sunset'),sub);act.secret=s
  }
@@ -1138,7 +1139,12 @@ function action(a,v,btn){
  if(act.pos<36||act.pos>62){fail('Missed. Again!');g.clock+=2;break}
  completeSecret('meet',L.SECRETS.meet.whats[g.run.truth.meet.what]+'. Done. Ma must never know.');break;
  case 'wait':
- g.waiting=true;closeCard();toast('Waiting for sunset. Time flies here, and Ma keeps texting.');break;
+ if(act.id!=='wait'||g.call||dist(g,stops[g.run.truth.sunset.where])>70)break;
+ // Jump only the city clock. Unread time, battery and live calls use real gameplay seconds.
+ g.clock=Math.max(g.clock,L.SUNSET);
+ g.nextSurprise=g.life+12;
+ closeCard();secretGame('sunset');
+ action('stay',null,panel.querySelector('[data-action="stay"]'));break;
  case 'stay':act.staying=true;btn.disabled=true;btn.textContent='Watching the sun go down…';break;
  case 'cash':{const o=act.pay;if(g.cash<o.price)break;if(o.coins)return coins(o);g.cash-=o.price;paid(o,'cash');break}
  case 'upi':paid(act.pay,'upi');break;
@@ -1175,7 +1181,12 @@ document.addEventListener('click',e=>{
  if(d.go&&!paused)go(d.go);
  if(d.tab)openTab(d.tab);if(d.key)key(d.key);if(d.action)action(d.action,d.v,t)
 });
-$('hint').onclick=()=>{if(mode==='intro')reply();else if(!act)interact()};
+$('hint').onclick=()=>{
+ if(mode==='intro')return reply();
+ if(mode!=='city'||act||paused)return;
+ if(L.canBoard(g.run)&&g.aim==='station'&&near()?.id!=='station'&&!g.path.length)return go('station');
+ interact()
+};
 function key(k){
  if(mode==='departure'){if([' ','Escape','Enter'].includes(k))endDeparture();return}
  if(mode==='home'){if(k==='Enter')begin('daily');return}
@@ -1349,16 +1360,13 @@ function live(dt){
   if(Math.floor(g.call.left*2)!==g.call.tick){g.call.tick=Math.floor(g.call.left*2);if(g.call.kind!=='location'){tone(880,870,.18,.05);tone(660,650,.18,.04,.2)}}
   if(g.call.left<=0)return decline()
  }
- // Waiting at the sunset spot runs the clock three times faster until the sun goes down.
- if(g.waiting){
-  const spot=stops[g.run.truth.sunset.where];
-  if(dist(g,spot)>70||g.ride){g.waiting=false;toast('You stopped waiting.')}
-  else if(!act&&!g.call){g.clock+=dt*CLOCK_RATE*2;if(g.clock>=L.SUNSET){g.waiting=false;secretGame('sunset')}}
- }
- if(!g.dusk&&g.clock>=L.SUNSET){g.dusk=true;moment('sunset')}
+  if(!g.dusk&&g.clock>=L.SUNSET){g.dusk=true;moment('sunset')}
  if(!g.homeward&&L.canBoard(g.run)){g.homeward=true;moment('home','You were heading back to Jaipur Junction for the 7:40.')}
  const sn=g.surprised||0;
- if(!act&&!g.call&&!g.ride&&sn<g.run.surprises.length&&g.clock>=SURPRISE_AT[sn])surprise(g.run.surprises[sn]);
+ if(!act&&!g.call&&!g.ride&&sn<g.run.surprises.length&&g.clock>=SURPRISE_AT[sn]&&g.life>=(g.nextSurprise||0)){
+  g.nextSurprise=g.life+20;
+  surprise(g.run.surprises[sn])
+ }
  if(g.run.worry>29&&g.life>=beat){
  const v=.028+g.run.worry*.0012;tone(83,40,.24,v);tone(73,36,.23,v*.72,.19);beat=g.life+1.2-g.run.worry*.005
  }
