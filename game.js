@@ -359,22 +359,32 @@ function talkEvent(event){
  requestMum(event,memo)
 }
 async function requestMum(event,memo){
- if(!g.online||g.calls>=8||location.protocol==='file:')return;
+ if(!g.online||g.calls>=8||(g.calls>=4&&!memo)||location.protocol==='file:')return;
  const owner=g;g.calls++;g.lastAI=g.life;const index=g.calls;
- const payload={event,choices:[...g.done],photos:[...g.photos],worry:Math.round(g.worry),silentFor:Math.floor(g.unread?g.life-g.since:g.silence),battery:Math.ceil(g.battery),gift:g.gift,replies:g.messages.slice(-9).map(m=>[m.me?'daughter':'mum',m.text])};
+ const payload={event,lastVisit:g.lastVisit,choices:[...g.done],photos:[...g.photos],worry:Math.round(g.worry),silentFor:Math.floor(g.unread?g.life-g.since:g.silence),battery:Math.ceil(g.battery),gift:g.gift,replies:g.messages.slice(-9).map(m=>[m.me?'daughter':'mum',m.text])};
  try{
  const r=await fetch('./api/mum',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(8000)});
  if(g!==owner)return;if(!r.ok){if([404,503].includes(r.status))g.online=false;return}
  const data=await r.json();if(g!==owner||!data.message||!data.draft)return;
  g.ai=true;
- if(index>=g.lastResponse){g.lastResponse=index;g.pending=data.message}
+ if(index>=g.lastResponse){
+ g.lastResponse=index;g.pending=data.message;
+ if(!g.wish&&gems.includes(data.wish)&&!g.photos.has(data.wish))setWish(data.wish);
+ if(event==='reply'&&!g.unread&&mode==='city')g.nextText=Math.min(g.nextText,g.life+4)
+ }
  if(memo){memo.text=data.draft;memo.kind=data.dream;memo.generated=true}
  }catch{}
 }
+function setWish(id){
+ g.wish=id;
+ const btn=$('wish');btn.hidden=false;btn.dataset.go=id;btn.textContent='Ma would love a photo · '+stops[id].name+' ›'
+}
 function begin(){
+ $('wish').hidden=true;$('wish').disabled=false;
  audio();paused=false;act=null;mode='intro';page('play');$('paused').hidden=true;$('activity').hidden=true;$('toast').textContent='';
  g={intro:0,life:0,clock:540,cash:250,battery:41,worry:13,reached:false,exitTime:Infinity,since:0,unread:0,pings:0,nextText:20,lastReply:-20,lastAI:-30,online:true,calls:0,lastResponse:0,ai:false,silence:0,
  x:269,y:917,dir:'down',stride:0,path:[],walk:false,ride:false,aim:'station',guide:[],clicks:[],draft:'',messages:[],memories:[],photos:new Set(),done:new Set(),gift:'',saver:false,tab:'chat',goodUntil:-1,arrived:false};
+ try{const prev=JSON.parse(read('lastDay'));if(prev)g.lastVisit=prev.gift||'A previous trip to Jaipur'}catch{}
  logDay();openTab('chat');resize();beat=0;last=performance.now();
  tone(374,360,1.3,.045);tone(458,448,1.28,.035);
  for(let i=0;i<12;i++)tone(85,42,.22,.092-i*.005,i*.22,'triangle');
@@ -460,6 +470,10 @@ function share(){
  if(!g.battery){fail('Charge your phone first.');return}
  const id=act.subject;openTab('chat');person(id==='palace'?'Ma, look. I made it!':'Look what I found, Ma.',true,id);
  g.worry=Math.max(2,g.worry-27);g.unread=0;g.lastReply=g.life;g.goodUntil=g.life+7;g.shared=id;usePower(1);dock();
+ if(id===g.wish&&!g.wishDone){
+ g.wishDone=true;g.worry=0;$('wish').textContent='✓ Ma saved your photo';$('wish').disabled=true;
+ person('This one is going on my lock screen. ♥');g.unread=0;dock();g.nextText=g.life+23
+ }
  if(id==='palace')headHome();else closeCard();tone(435,855,.2);
 }
 function action(a,v,btn){
@@ -587,10 +601,14 @@ function finishRewind(){
 }
 function live(dt){
  g.life+=dt;g.clock+=dt*1.57;
+ if(g.life>18&&!g.wish)setWish(pick(['mural','stepwell','books','roof','lake'].filter(k=>!g.photos.has(k)))||'chai');
  if(g.clock>=1180){g.clock=1180;endDay(true);return}
  if(g.battery>0){
  usePower((g.saver?.044:.09)*dt);
- if(g.life>=g.nextText&&g.battery)ping()
+ if(g.life>=g.nextText&&g.battery){
+ if(g.lastVisit&&!g.pings&&!g.pending)g.pending='Last time you came home with gifts. Today, bring me a story.';
+ ping()
+ }
  }
  if(g.unread||g.battery===0)g.worry=clamp(g.worry+dt*(g.battery===0?1.6:1.03+Math.min(g.unread,4)*.24),0,100);
  if(g.worry>29&&g.life>=beat){
