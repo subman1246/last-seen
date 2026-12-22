@@ -1,4 +1,4 @@
-# Text Me When You Reach
+# Last Seen
 
 An illustrated browser-game project for Larpathon, set in Jaipur. The player explores the city while staying in touch with Mum.
 
