@@ -72,7 +72,7 @@ const places={
  lake:[1074,323,'Lakeside ghat','camera']
 };
 const stops=Object.fromEntries(Object.entries(places).map(([id,[x,y,name,ico]])=>[id,{id,x,y,name,ico}]));
-const sceneArt={station:'platform',chai:'chai',breakfast:'breakfast',auto:'rickshaw',market:'mural',charge:'city',palace:'palace',mural:'mural',books:'books',stepwell:'stepwell',roof:'roof',lake:'lake'};
+const sceneArt={station:'platform',chai:'chai',breakfast:'breakfast',auto:'rickshaw',palace:'palace',mural:'mural',books:'books',stepwell:'stepwell',roof:'roof',lake:'lake'};
 const noises={station:'train announcements',chai:'a chaiwala calling "garam chai"',breakfast:'oil sizzling in a kadhai',auto:'a crowd of auto horns',market:'shopkeepers bargaining',charge:'a shop radio',palace:'tour guides shouting',mural:'a street painter\'s radio',books:'pages turning in a hushed shop',stepwell:'echoes off stone steps',roof:'wind and pigeons',lake:'water slapping the ghat steps'};
 const giftPrices={bangles:120,dupatta:150,jhumkas:140,mug:90,juttis:130,ghewar:100};
 // Street encounters spring on the walk. Missing one costs time; a failed power bank silences the phone.
@@ -336,7 +336,7 @@ function person(text,me=false,photo=null){
 }
 function thread(){
  const th=$('thread');if(!th)return;
- th.innerHTML='<span class="daytag">Today</span>'+g.messages.map(m=>'<div class="bubble '+(m.me?'me':'')+'">'+(m.photo?'<img src="'+asset(m.photo)+'" alt="Photo sent to Mum">':'')+esc(m.text)+'<time>'+m.time+(m.me?' ✓✓':'')+'</time></div>').join('')+(g.thinking?'<div class="bubble typing">Ma is typing<i>.</i><i>.</i><i>.</i></div>':'');
+ th.innerHTML='<span class="daytag">Today</span>'+g.messages.map(m=>'<div class="bubble '+(m.me?'me':'')+'">'+(m.photo?'<img src="'+m.photo+'" alt="Photo sent to Mum">':'')+esc(m.text)+'<time>'+m.time+(m.me?' ✓✓':'')+'</time></div>').join('')+(g.thinking?'<div class="bubble typing">Ma is typing<i>.</i><i>.</i><i>.</i></div>':'');
  th.scrollTop=th.scrollHeight;
  $('quick').textContent=quickText();
  $('instruction').textContent=mode==='intro'&&!g.reached?'Press Space to send':g.life<g.silentUntil?'Phone silenced':g.unread?'Space · Quick reply':'';
@@ -408,10 +408,13 @@ function mission(){
 }
 function flat(){moment('dead');g.tab='off';dock();app.innerHTML='<div class="phonePanel"><h3>Phone flat</h3><p>Mum can’t reach you, and every silent minute counts. Follow the road to the charging point.</p><button class="wide" data-go="charge">Walk to the charger</button></div>';if(mode==='city')aim('charge')}
 function usePower(n){const was=g.battery;g.battery=Math.max(0,g.battery-n);if(was>15&&g.battery<=15)moment('battery');if(!g.battery&&g.tab!=='off')flat()}
+// Every photo shows where it was taken: the place's own picture, or a crop of the city map at that very spot.
+function mapShot(x,y){try{const c=document.createElement('canvas');c.width=360;c.height=240;c.getContext('2d').drawImage(art.city,clamp(x-180,0,1254-360),clamp(y-120,0,1254-240),360,240,0,0,360,240);return c.toDataURL('image/jpeg',.82)}catch{return asset('city')}}
+function shotOf(pid){return pid&&sceneArt[pid]?asset(sceneArt[pid]):pid?mapShot(stops[pid].x,stops[pid].y):mapShot(g.x,g.y)}
 function updateFinder(force=false){
  if(!$('finder'))return;const p=closest(g,Object.values(stops)),id=dist(g,p)<75?p.id:'';
  if(!force&&g.finder===id)return;g.finder=id;
- $('finder').innerHTML='<img alt="Viewfinder" src="'+asset(sceneArt[id]||'city')+'"><p>'+(id?p.name:'A Jaipur street')+'</p>';
+ $('finder').innerHTML='<img alt="Viewfinder" src="'+shotOf(id)+'"><p>'+(id?p.name:'A Jaipur street')+'</p>';
 }
 // Worry goes through the referee so the urgent call and the double strike are handled in one place.
 function bump(d){
@@ -782,7 +785,7 @@ function destinations(plate){
  card('dest','Where to, madam?','<div class="menu">'+Object.keys(stops).filter(k=>k!=='auto').map(k=>'<button class="choice" data-action="ride" data-v="'+k+'">'+stops[k].name+(planHere(k)?' ★':'')+'<b>›</b></button>').join('')+'</div>','Auto RJ 14 · '+plate);act.plate=plate
 }
 function giftShop(){
- card('gift','Something for Ma',scene('mural')+'<p>Pick one. Ma has been dropping hints all day, if you were listening.</p><div class="gifts">'+Object.entries(L.GIFTS).map(([k,n])=>'<button data-action="gift" data-v="'+k+'">'+n+'<small>₹'+giftPrices[k]+'</small></button>').join('')+'</div>','Johari Bazaar')
+ card('gift','Something for Ma','<img class="scene" src="'+mapShot(stops.market.x,stops.market.y)+'" alt="">'+'<p>Pick one. Ma has been dropping hints all day, if you were listening.</p><div class="gifts">'+Object.entries(L.GIFTS).map(([k,n])=>'<button data-action="gift" data-v="'+k+'">'+n+'<small>₹'+giftPrices[k]+'</small></button>').join('')+'</div>','Johari Bazaar')
 }
 // Photos: every detail left in the frame becomes a clue for Mum.
 function photoGame(id){
@@ -793,8 +796,8 @@ function photoGame(id){
  else details.push({k:'sky',label:'Bright sky',text:'A bright daytime sky in your photo.',supports:[]});
  if(g.friend&&g.life<g.friend.until)details.push({k:'person',label:L.FRIENDS[g.friend.who]+'’s elbow',text:'A familiar elbow at the edge of your photo. That looks like '+L.FRIENDS[g.friend.who]+'.',supports:[{secret:g.friend.secret,slot:'who',values:[g.friend.who]}]});
  usePower(3);g.clock+=3;tone(900,1300,.08,.04);
- const img=sceneArt[pid]||'city';
- card('photo','Crop before you send','<div class="crop"><img src="'+asset(img)+'" alt="Your photo">'+details.map((d,i)=>'<button class="detail '+d.k+'" data-action="crop" data-v="'+i+'">'+esc(d.label)+'</button>').join('')+'</div><p>Tap a detail to crop it out. Ma sees whatever stays. Crop too much and she gets suspicious.</p>'+wide('sendPhoto','Send to Ma')+'<button class="quiet" data-action="close">Don’t send</button>',pid?p.name:'Camera');
+ const img=shotOf(pid);
+ card('photo','Crop before you send','<div class="crop"><img src="'+img+'" alt="Your photo">'+details.map((d,i)=>'<button class="detail '+d.k+'" data-action="crop" data-v="'+i+'">'+esc(d.label)+'</button>').join('')+'</div><p>Tap a detail to crop it out. Ma sees whatever stays. Crop too much and she gets suspicious.</p>'+wide('sendPhoto','Send to Ma')+'<button class="quiet" data-action="close">Don’t send</button>',pid?p.name:'Camera');
  Object.assign(act,{details,cropped:new Set(),img})
 }
 function sendPhoto(){
