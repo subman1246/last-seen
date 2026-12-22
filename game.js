@@ -842,7 +842,7 @@ function coins(o){
  card('coins',o.title,'<p>Pay exactly ₹'+o.price+' with the coins and notes below.</p><div class="plate" id="paid">₹0 / ₹'+o.price+'</div><div class="flex">'+[5,10,20,50].map(c=>'<button data-action="coin" data-v="'+c+'">₹'+c+'</button>').join('')+'</div><button class="quiet" data-action="resetCash">Start over</button>',o.sub||'Cash');
  Object.assign(act,{total:o.price,paid:0,pay:o});
  // 15 seconds to count it out, or the shopkeeper wants UPI, which leaves the normal payment alert.
- rush(15,'Exact change &nbsp; / &nbsp; UPI if time runs out',()=>{const pay=act.pay;toast('Too slow. The shopkeeper makes you pay by UPI.');paid(pay,'upi')})
+ rush(15,'Exact change &nbsp; / &nbsp; UPI if time runs out',()=>{const pay=act.pay;paid(pay,'upi');toast('Too slow. The shopkeeper made you pay by UPI.')})
 }
 function chaiGame(){card('chai','Just the right pour',scene('chai')+'<p>Press E when the line hits green. Don’t spill. Ma notices stains.</p>'+bar(40,65)+wide('pour','Pour chai · ₹15 &nbsp; [E]'),'Chai stall')}
 function breakfastGame(){

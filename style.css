@@ -217,7 +217,7 @@ kbd{font:600 .88cqw var(--sans);background:#184d4d;border:1px solid #c8ba8c7a;bo
 .fgPop b,.vnNoise b,.bgPick b{font:800 .75cqw var(--sans);background:#201c19;color:#ffbf1b;border-radius:.3cqw;padding:.05em .4em}
 .fgPop i{margin-left:auto;font-style:normal;font-weight:800;color:#a33b1d}
 .vnLane{position:relative;height:18cqh;border-radius:.65cqw;background:linear-gradient(90deg,#f3e3c4,#e9cfa0);border:2px solid #b98a4e;overflow:hidden}
-.vnNoise{position:absolute;left:0;visibility:hidden;font-size:.9cqw;padding:.3em .6em;white-space:nowrap}
+.vnNoise{position:absolute;left:0;visibility:hidden;font:700 .9cqw var(--sans);padding:.3em .7em;white-space:nowrap;background:#fffdf6;border:2px solid #664620;border-radius:2cqw;color:#201c19;box-shadow:0 .3cqh .8cqh #0004;cursor:pointer;display:flex;align-items:center;gap:.4em}
 .vnNoise:nth-child(1){top:4%}.vnNoise:nth-child(2){top:23%}.vnNoise:nth-child(3){top:42%}.vnNoise:nth-child(4){top:61%}.vnNoise:nth-child(5){top:78%}
 .vnMic{position:absolute;right:2%;top:50%;transform:translateY(-50%);width:3.2cqw;height:3.2cqw;border-radius:50%;background:#a33b1d;color:#fff;display:grid;place-items:center}.vnMic svg{width:55%}
 .bgShow{display:block;text-align:center;font-size:1.8cqw;margin:1cqh auto;min-width:16cqw}
