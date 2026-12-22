@@ -191,3 +191,21 @@ kbd{font:600 .88cqw var(--sans);background:#184d4d;border:1px solid #c8ba8c7a;bo
 .hushMsg.ma{background:#dff3d8;color:#16352c;animation-delay:1.8s}
 .giftSay{display:block;align-self:stretch;margin-top:3cqh;font:italic 1.6cqw/1.4 var(--serif);color:#ffe6bf;text-shadow:0 2px 8px #000;opacity:0;animation:hushIn 1.4s ease-out 3.4s forwards}
 @keyframes hushIn{from{opacity:0;transform:translateY(.8cqh)}to{opacity:1;transform:none}}
+/* What Ma figured out: one handwritten notebook page, and the same words in the phone's Notebook tab */
+.paper{position:relative;width:min(58cqw,92%);margin:1.4cqh auto 1.6cqh;padding:3.4cqh 3.2cqw 2.6cqh 5.4cqw;background:#fbf6e9 repeating-linear-gradient(180deg,transparent 0 calc(4.6cqh - 1px),#b9cbe0 calc(4.6cqh - 1px) 4.6cqh);background-position:0 1.2cqh;border-radius:.3cqw;box-shadow:0 1.4cqh 3cqh #0008,inset 3.6cqw 0 0 -3.5cqw #e7a1a1;transform:rotate(-.6deg);color:#23324d;font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive}
+.paper:before{content:'';position:absolute;left:4cqw;top:0;bottom:0;width:2px;background:#e59a9a}
+.paper h2{font:700 2.2cqw/1.2 inherit;font-family:inherit;margin:0 0 1.4cqh;color:#1c2a44}
+.figured{list-style:none;margin:0;padding:0}
+.figured li{position:relative;font-size:1.22cqw;line-height:4.6cqh;margin:0 0 .6cqh;opacity:0;animation:handIn .7s ease forwards;animation-delay:var(--d)}
+.figured li:after{content:'';position:absolute;left:0;bottom:.2cqh;height:2px;width:0;background:#c8261d;border-radius:2px;transform:rotate(-.4deg);animation:redLine .8s ease forwards;animation-delay:calc(var(--d) + .5s)}
+.figured li b{font-size:1.5cqw;margin-left:.3cqw}.figured li b.tick{color:#c8261d}.figured li b.cross{color:#c8261d}
+.paper .sum{font-size:1.4cqw;font-weight:700;margin:1.2cqh 0 0;opacity:0;animation:handIn .7s ease forwards;animation-delay:var(--d)}
+.paper .none{font-size:1.3cqw;line-height:4.6cqh;margin:0}
+@keyframes handIn{from{opacity:0;transform:translateY(.4cqh)}to{opacity:1;transform:none}}
+@keyframes redLine{to{width:100%}}
+.figured.small{font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive;color:#23324d;background:#fbf6e9;border-radius:.4cqw;padding:.8cqh .8cqw}
+.figured.small h4{margin:0 0 .5cqh;font-size:1cqw;color:#1c2a44}
+.figured.small ol{list-style:none;margin:0;padding:0}
+.figured.small li{font-size:.78cqw;line-height:1.35;padding:.35cqh 0 .5cqh;border-bottom:2px solid #c8261d;margin-bottom:.5cqh}
+.figured.small li b{color:#c8261d;font-size:.95cqw}
+.figured.small .sum{font-size:.82cqw;font-weight:700;margin:.4cqh 0 0}.figured.small .none{font-size:.8cqw;margin:.2cqh 0}

@@ -379,26 +379,39 @@ function openTab(name){
  updateHud();
 }
 // Ma's notebook: 9 boxes, each unknown, suspected or locked, and every guess names the clue behind it.
+// What Ma figured out, in plain words: what you said or did, what she thought, and whether she was right.
+function plainClue(c){return c.source==='UPI alert'&&/^Paid /.test(c.text)?'You p'+c.text.slice(1):c.source==='Mutual friend\u2019s story'||c.source==="Mutual friend's story"?'A friend\u2019s story said '+c.text:c.text}
+function idea(key,v){
+ const [s,k]=key.split('.'),w=L.label(v),lc=w[0].toLowerCase()+w.slice(1);
+ if(k==='who')return 'you met '+w;
+ if(k==='where')return s==='meet'?'you met your friend at '+w:s==='golgappa'?'you had golgappas at '+w:'you watched the sunset at '+w;
+ return s==='meet'?'you and your friend would '+lc:s==='golgappa'?'you had '+lc:'you would '+lc
+}
+function figured(max=4){
+ const r=g.run,clue=id=>r.clues.find(c=>c.id===id),out=[],seen=new Set();
+ for(const e of r.log.slice().reverse()){
+  if(!e.clueId||!['locked','wrong','suspected'].includes(e.result))continue;
+  const id=e.key+'>'+e.value;if(seen.has(id)||(e.result==='suspected'&&seen.has(e.key)))continue;seen.add(id);seen.add(e.key);
+  const c=clue(e.clueId);if(!c)continue;
+  const right=r.truth[e.key.split('.')[0]][e.key.split('.')[1]]===e.value,th=idea(e.key,e.value);
+  out.push({at:c.at,rank:e.result==='locked'?0:e.result==='wrong'?2:3,ok:e.result==='locked'||e.result==='suspected'&&right,
+   text:plainClue(c)+' '+(e.result==='locked'?'She knew '+th+'.':e.result==='wrong'?'She thought '+th+'. She was wrong.':'She began to wonder if '+th+'.')})
+ }
+ const said=new Set();
+ for(const x of r.contradictions||[]){
+  const m=x.ids.find(i=>i[0]==='m'),c=clue(x.ids.find(i=>i[0]==='c')),msg=g.messages.find(y=>y.id===m);
+  if(!c||!msg||said.has(m))continue;said.add(m);
+  const lie=r.claims.some(k=>k.msg===m&&k.lie);
+  out.push({at:c.at,rank:1,ok:lie,text:'You said \u201c'+msg.text.slice(0,70)+(msg.text.length>70?'\u2026':'')+'\u201d. But '+plainClue(c).replace(/^[A-Z]/,a=>a.toLowerCase())+' '+(lie?'She knew you were lying.':'She thought you were lying, but you were not.')})
+ }
+ return out.sort((a,b)=>a.rank-b.rank).slice(0,max).sort((a,b)=>a.at-b.at)
+}
+function workedOut(){const r=g.run;return Object.keys(L.SECRETS).filter(s=>L.SLOTS.some(k=>r.boxes[s+'.'+k].state==='locked')).length}
 function notebook(){
  const el=$('notebook');if(!el)return;
- const r=g.run,seen=g.nbSeen||={},clue=id=>r.clues.find(c=>c.id===id);
  g.nbNew=false;dock();
- let html='';
- for(const s of Object.keys(L.SECRETS)){
-  const busted=r.busted.includes(s),done=r.done.includes(s);
-  html+='<div class="nbRow'+(busted?' busted':'')+'"><h4>'+icon('secret')+L.SECRETS[s].short+(busted?'<em>BUSTED</em>':done?'<em class="ok">done</em>':'')+'</h4><div class="nbBoxes">';
-  for(const k of L.SLOTS){
-   const key=s+'.'+k,b=r.boxes[key],sig=b.state+(b.value||'')+b.ruledOut.length,fresh=seen[key]!==undefined&&seen[key]!==sig;seen[key]=sig;
-   const c=b.clueId&&clue(b.clueId),why=c?'<small>'+b.clueId+' · '+esc(c.source)+'</small>':'';
-   const out=b.ruledOut.length?'<s>'+b.ruledOut.map(L.label).join(', ')+'</s>':'';
-   html+='<div class="box '+b.state+(fresh?' fresh':'')+'"><span>'+k+'</span>'+(b.state==='unknown'?'<b>?</b>':'<b>'+esc(L.label(b.value))+'</b>'+(b.state==='locked'?'<i>LOCKED</i>':'<i>'+b.confidence+'% sure</i>')+why)+out+'</div>'
-  }
-  html+='</div></div>'
- }
- const caught=new Set((r.contradictions||[]).flatMap(x=>x.ids));
- const said=r.claims.slice(-3).reverse();
- if(said.length)html+='<div class="nbSaid"><h4>What you told her</h4>'+said.map(k=>'<p class="'+(caught.has(k.msg)?'caught':'')+'">“'+esc(k.text)+'”'+(caught.has(k.msg)?' <em>caught</em>':'')+'</p>').join('')+'</div>';
- el.innerHTML=html
+ const list=figured(8),n=workedOut();
+ el.innerHTML='<div class="figured small"><h4>What Ma figured out</h4>'+(list.length?'<ol>'+list.map(e=>'<li><span>'+esc(e.text)+'</span> <b class="'+(e.ok?'tick':'cross')+'">'+(e.ok?'\u2713':'\u2717')+'</b></li>').join('')+'</ol>':'<p class="none">Nothing yet. Keep it that way.</p>')+'<p class="sum">So far she has worked out '+n+' of your 3 secrets.</p></div>'
 }
 // One short card so a first-time player knows the goal before the clock starts.
 function mission(){
@@ -1073,36 +1086,14 @@ function endDay(result){
  $('ending').innerHTML='<div class="endbox"><div class="edition">'+icon('train')+where+'</div><h2>'+title+'</h2><p>'+line+'</p><button class="wide" id="toBoard" data-action="board">'+icon('eye')+'Go to Ma’s kitchen</button></div>';
  tone(329,328,1.8,.05);tone(440,435,1.8,.04,.38);tone(510,495,1.4,.028,.82)
 }
-// Ma's kitchen corkboard. Red strings run from each clue to the guess it caused, straight from this run's log.
+// One handwritten notebook page in Ma's kitchen: at most four lines, each with one red pen line, then her phone.
 function board(){
- replay=null;hush=null;$('ending').className='page';const r=g.run,links=[],keys=new Set();
- for(const e of r.log){if(!e.clueId)continue;const id=e.clueId+'>'+e.key+'>'+e.result;if(keys.has(id))continue;keys.add(id);links.push({from:e.clueId,to:e.key,kind:e.result})}
- const caught=(r.contradictions||[]).map(x=>({c:x.ids.find(i=>i[0]==='c'),m:x.ids.find(i=>i[0]==='m')})).filter(x=>x.c&&x.m);
- const said=[...new Set(caught.map(x=>x.m))].map(id=>g.messages.find(m=>m.id===id)?.text).filter(Boolean).slice(0,2);
- for(const x of caught)if(said.length)links.push({from:x.c,to:'said',kind:'caught'});
- const used=new Set(links.map(l=>l.from)),pool=r.clues.filter(c=>c.visible||c.removed);
- const shown=[...pool.filter(c=>used.has(c.id)),...pool.filter(c=>!used.has(c.id))].slice(0,8);
- const live=links.filter(l=>shown.some(c=>c.id===l.from));
- const boxes=Object.keys(L.SECRETS).map(s=>'<div class="bRow"><h4>'+L.SECRETS[s].short+(r.busted.includes(s)?' <em>busted</em>':'')+'</h4>'+L.SLOTS.map(k=>{const b=r.boxes[s+'.'+k];return '<div class="pin nb '+b.state+'" data-pin="'+s+'.'+k+'"><span>'+k+'</span><b>'+(b.state==='unknown'?'?':esc(L.label(b.value)))+'</b>'+(b.confessed?'<i>confessed</i>':b.state==='locked'?'<i>locked</i>':'')+'<small>Really: '+esc(L.label(r.truth[s][k]))+'</small></div>'}).join('')+'</div>').join('');
- const held=live.filter(l=>l.kind==='locked').length,snapped=live.filter(l=>l.kind==='wrong').length;
- const note=!live.length?'Ma never connected a single clue. Ghost of Jaipur behaviour.':held+' string'+(held===1?'':'s')+' locked a box, '+(live.length-held-snapped)+' left her suspicious'+(snapped?', and '+snapped+' snapped on a wrong guess':'')+'.';
- $('ending').innerHTML='<div class="kitchen"><div class="edition">'+icon('book')+'Ma’s kitchen &nbsp; · &nbsp; later that night</div><h2>How Ma pieced it together</h2><div class="cork" id="cork"><div class="clueCol">'+(shown.length?shown.map((c,i)=>'<div class="pin clue'+(c.removed?' gone':'')+'" data-pin="'+c.id+'" style="--tilt:'+((i%3)-1)*.7+'deg"><b>'+c.id+' · '+esc(c.source)+'</b><span>'+esc(c.text)+'</span><small>'+fmt(c.at)+(c.removed?' · forgotten':'')+'</small></div>').join(''):'<div class="pin clue"><b>No clues</b><span>You left nothing behind.</span></div>')+'</div><div class="boxCol">'+boxes+(said.length?'<div class="pin said" data-pin="said"><b>What you told her</b>'+said.map(t=>'<span>“'+esc(t)+'”</span>').join('')+'</div>':'')+'</div><svg id="strings"></svg></div><p class="boardNote">'+note+'</p><button class="wide" id="toDrafts" data-action="rewind">'+icon('rewind')+'Her phone, that night ›</button></div>';
- requestAnimationFrame(()=>drawStrings(live));
- // The corkboard is the short part: on the first visit it moves on by itself.
- clearTimeout(boardTimer);if(!g.boardSeen){g.boardSeen=true;const owner=g;boardTimer=setTimeout(()=>{if(g===owner&&mode==='ending'&&$('toDrafts'))rewind()},Math.min(10000,4800+live.length*400))}
-}
-function drawStrings(links){
- const cork=$('cork'),svg=$('strings');if(!cork||!svg)return;
- const box=cork.getBoundingClientRect(),at=(id,side)=>{const el=cork.querySelector('[data-pin="'+id+'"]');if(!el)return null;const b=el.getBoundingClientRect();return {x:(side?b.left:b.right)-box.left,y:b.top+b.height/2-box.top}};
- svg.setAttribute('viewBox','0 0 '+box.width+' '+box.height);
- const owner=g;let html='';
- links.forEach((l,i)=>{
-  const a=at(l.from,0),b=at(l.to,1);if(!a||!b)return;
-  const sag=Math.min(60,Math.abs(b.x-a.x)*.18+18),d='M'+a.x+' '+a.y+' Q'+(a.x+b.x)/2+' '+(Math.max(a.y,b.y)+sag)+' '+b.x+' '+b.y;
-  html+='<path class="str '+l.kind+'" d="'+d+'" pathLength="1" style="animation-delay:'+(.3+i*.4)+'s"/><circle class="tack" cx="'+a.x+'" cy="'+a.y+'" r="4" style="animation-delay:'+(.3+i*.4)+'s"/><circle class="tack" cx="'+b.x+'" cy="'+b.y+'" r="4" style="animation-delay:'+(.6+i*.4)+'s"/>';
-  setTimeout(()=>{if(g===owner&&mode==='ending'&&$('strings'))tone(l.kind==='wrong'?180:l.kind==='locked'?330:260,l.kind==='wrong'?90:300,.4,.05,0,'triangle')},300+i*400)
- });
- svg.innerHTML=html
+ replay=null;hush=null;$('ending').className='page';
+ const list=figured(4),n=workedOut();
+ $('ending').innerHTML='<div class="kitchen"><div class="edition">'+icon('book')+'Ma\u2019s kitchen &nbsp; \u00b7 &nbsp; later that night</div><div class="paper"><h2>What Ma figured out</h2>'+(list.length?'<ol class="figured">'+list.map((e,i)=>'<li style="--d:'+(.5+i*1.1)+'s"><span>'+esc(e.text)+'</span> <b class="'+(e.ok?'tick':'cross')+'">'+(e.ok?'\u2713':'\u2717')+'</b></li>').join('')+'</ol>':'<p class="none">She could not work anything out today.</p>')+'<p class="sum" style="--d:'+(.6+list.length*1.1)+'s">She worked out '+n+' of your 3 secrets.</p></div><button class="wide" id="toDrafts" data-action="rewind">'+icon('rewind')+'Her phone, that night \u203a</button></div>';
+ list.forEach((e,i)=>{const owner=g;setTimeout(()=>{if(g===owner&&mode==='ending'&&$('toDrafts'))tone(e.ok?330:180,e.ok?300:90,.3,.04,0,'triangle')},500+i*1100)});
+ // The notebook is the short part: on the first visit it moves on by itself.
+ clearTimeout(boardTimer);if(!g.boardSeen){g.boardSeen=true;const owner=g;boardTimer=setTimeout(()=>{if(g===owner&&mode==='ending'&&$('toDrafts'))rewind()},Math.min(10000,5200+list.length*1100))}
 }
 function copyResult(btn){
  const text=L.resultText(g.run,{won:g.result==='won',score:g.sc,clock:g.clock,giftRight:g.giftRight});
@@ -1181,7 +1172,7 @@ function finishRewind(){
  const sc=g.sc,r=g.run,gift=g.gift&&L.GIFTS[g.gift],title=endings[g.result][1];
  const giftLine=!gift?'No gift for Ma':g.giftRight?gift+' · the one she wanted · +400':gift+' · she wanted '+giftName(r.gift);
  const mins=Math.floor(g.runSeconds/60)+':'+String(g.runSeconds%60).padStart(2,'0');
- $('ending').innerHTML='<div class="endbox final"><div class="edition">'+(r.mode==='daily'?'Daily Case '+r.seed:'Free Play')+'</div><h2>'+title+'</h2><div class="scoreCard"><div><small>Score</small><b>'+sc.total+'</b></div><div><small>Rank</small><b>'+sc.rank+'</b></div><div><small>Best</small><b>'+g.best+(g.newBest?' ★':'')+'</b></div>'+(r.mode==='daily'?'<div><small>Daily streak</small><b>'+(g.streak?.count||0)+'</b></div>':'')+'</div><div class="giftLine'+(g.giftRight?' right':'')+'">'+icon('gift')+'<span>'+esc(giftLine)+'</span></div><small class="runMeta">Run time '+mins+' · '+L.lockedCount(r)+' of 9 boxes locked</small>'+wide('copy','Copy my result')+wide('restart','Play again')+'<button class="quiet" data-action="rewind">Read her drafts again</button><button class="quiet" data-action="board">Back to the corkboard</button><button class="quiet" data-action="home">Back to the station</button></div>';
+ $('ending').innerHTML='<div class="endbox final"><div class="edition">'+(r.mode==='daily'?'Daily Case '+r.seed:'Free Play')+'</div><h2>'+title+'</h2><div class="scoreCard"><div><small>Score</small><b>'+sc.total+'</b></div><div><small>Rank</small><b>'+sc.rank+'</b></div><div><small>Best</small><b>'+g.best+(g.newBest?' ★':'')+'</b></div>'+(r.mode==='daily'?'<div><small>Daily streak</small><b>'+(g.streak?.count||0)+'</b></div>':'')+'</div><div class="giftLine'+(g.giftRight?' right':'')+'">'+icon('gift')+'<span>'+esc(giftLine)+'</span></div><small class="runMeta">Run time '+mins+' · '+L.lockedCount(r)+' of 9 boxes locked</small>'+wide('copy','Copy my result')+wide('restart','Play again')+'<button class="quiet" data-action="rewind">Read her drafts again</button><button class="quiet" data-action="board">Back to her notebook</button><button class="quiet" data-action="home">Back to the station</button></div>';
  tone(392,392,1.6,.04);tone(494,490,1.7,.03,.24);tone(587,587,2,.035,.52)
 }
 function live(dt){
