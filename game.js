@@ -464,7 +464,7 @@ const DRAFT_SENT={arrival:'Reached?',silence:'Beta?',battery:'Charge your phone.
 const DRAFT_FELT={arrival:'she has just reached Jaipur',silence:'she has not replied for a while',dead:'her phone has switched off',lie:'her last message did not sound true',contradiction:'her story does not match what Ma saw',missed:'she did not pick up Ma\'s call',location:'Ma asked for her live location',photo:'she just sent Ma a photo',sunset:'it is getting dark in Jaipur',home:'her train home is soon'};
 const DRAFT_WEIGHT={dead:6,missed:6,contradiction:5,lie:5,sunset:4,location:4,silence:3,battery:3,photo:3,home:2,arrival:2};
 const DRAFT_DREAM={dead:'maze',missed:'wrongtrain',silence:'maze',contradiction:'pigeon',lie:'pigeon',sunset:'autos',location:'maze',battery:'maze',photo:'pigeon',home:'wrongtrain'};
-const DRAFT_CAP={silence:3,lie:2,contradiction:2,reply:3},FILL=['ate','friend','ride','gift','reply'];
+const DRAFT_CAP={silence:4,lie:2,contradiction:2,reply:3},FILL=['ate','friend','ride','gift','reply'];
 const PLACE_AT={station:'at Jaipur Junction',chai:'at the chai stall',breakfast:'at the kachori stall',auto:'at the auto stand',market:'in Johari Bazaar',charge:'at the charging point',palace:'near Hawa Mahal',mural:'in Peacock lane',books:'at the bookshop',stepwell:'at the stepwell',roof:'on the rooftop',lake:'at the lakeside ghat'};
 const DOING={meet:{lassi:'sharing a lassi with',selfie:'taking selfies with',pillion:'riding pillion behind'},
  golgappa:{spicy:'laughing over extra spicy golgappas with',icy:'eating ice-cold golgappas with',twelve:'counting golgappas up to twelve with'},
@@ -552,8 +552,11 @@ function lastDraft(){
  if(g.result==='train')return 'The 7:40 has gone without you. Stay near the ticket counter. I only want you home safe.';
  return 'I could not reach you, so I called Papa. I was scared, not angry. Just reach home safe.'
 }
+// Where she really was when the day ended.
 function finalDoing(){
- return {won:'You were on the 7:40, finding your seat.',train:'You were on the platform, watching the 7:40 leave.',busted:'You were walking back to the platform, very slowly.',worry:'You were at Jaipur Junction, waiting for Papa.'}[g.result]
+ if(g.result==='won')return 'You were on the 7:40, finding your seat.';
+ const d=(g.endDoing||'You were in the Pink City.').replace(/\.$/,'');
+ return d+({train:', and the 7:40 left without you.',busted:', when she put it all together.',worry:', when she called Papa.'}[g.result]||'.')
 }
 // A clue Mum can now see. The notebook and her brain pick it up from here.
 function seen(c){
@@ -1020,11 +1023,12 @@ const endings={
 };
 function finish(result){
  if(mode==='ending')return;
+ g.endDoing=doingNow();
  panel.hidden=true;act=null;if(g.call)hideCall();
  endDay(result)
 }
 function endDay(result){
- g.result=result;if(!g.drafts.some(d=>d.trigger==='home'))moment('home',finalDoing());
+ g.result=result;g.endDoing=g.endDoing||doingNow();if(result==='won'&&!g.drafts.some(d=>d.trigger==='home'))moment('home','You were walking onto platform 2 for the 7:40.');
  mode='ending';held.clear();act=null;g.missed=result==='train';replay=null;hush=null;clearTimeout(boardTimer);page('ending');$('ending').className='page';
  const sent=g.battery>=1,won=result==='won';
  g.lastWords=won?'On the train, Ma. ♥':result==='train'?'Ma, I missed it. Can we work out a way home?':'Ma, I can explain.';
@@ -1162,8 +1166,8 @@ function live(dt){
  if(!papa&&g.life>=g.nextHint&&g.run.hintsGiven.length<3&&!g.thinking)giveHint();
  }
  if(g.wantPhoto&&g.life>g.wantPhoto){g.wantPhoto=0;bump(10);person('No photo? Hmm. Noted.')}
- // A long silence leaves a draft, and a longer one another.
- if(g.unread){const q=g.life-g.since,n=g.quiet?.since===g.since?g.quiet.n:0;if(n<2&&q>14+n*16){g.quiet={since:g.since,n:n+1};moment('silence')}}
+ // A long silence leaves a draft, and a longer one another, up to three.
+ if(g.unread){const q=g.life-g.since,n=g.quiet?.since===g.since?g.quiet.n:0;if(n<3&&q>14+n*16){g.quiet={since:g.since,n:n+1};moment('silence')}}
  if(!papa&&(g.unread||g.battery===0||g.life<g.silentUntil))bump(dt*(g.battery===0?1.6:.9+Math.min(g.unread,4)*.22));
  if(mode!=='city')return;
  if(g.call){
@@ -1200,7 +1204,7 @@ function live(dt){
  if(g.tab==='camera')updateFinder()
 }
 function frame(now){
- let dt=clamp((now-last)/1000,0,.085);last=now;
+ const raw=(now-last)/1000;let dt=clamp(raw,0,.085);last=now;
  if(!paused&&!document.hidden){
  if(mode==='intro'||mode==='city'){
  resize();if(mode==='intro'){
@@ -1209,7 +1213,8 @@ function frame(now){
  if(g.intro>g.exitTime+3.05)leaveStation()
  }else{live(dt);if(mode==='city')city()}
  if(mode!=='ending'&&(!g.hudAt||now-g.hudAt>85)){updateHud();g.hudAt=now}
- }else if(mode==='ending')typeTime(dt)
+ // The ending keeps real time even when frames are slow, so it lasts 30 to 40 seconds.
+ }else if(mode==='ending')typeTime(clamp(raw,0,.5))
  }
  requestAnimationFrame(frame)
 }
