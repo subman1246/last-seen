@@ -59,3 +59,16 @@ test('new mini games: timers, fail clues, and only the Golgappe shout supports a
  const run=L.newRun('shout'),c=L.addClue(run,{source:'Voice note',text:'shout',at:700,supports:[{secret:'golgappa',slot:'where',values:['market']}]});
  assert.notEqual(L.judge(run,{secret:'golgappa',slot:'where',value:'market',clueId:c.id,confidence:99}).result,'locked');
 });
+
+test('alternate: 3 of 5 per run, never twice, unseen ones first, never during another screen',()=>{
+ const DECK=['scooter','charge','group','voice','bangle'];
+ const make=last=>new Function('store','L','DECK',fn('pickDeck')+';return pickDeck')({get:()=>last},L,DECK)();
+ for(let i=0;i<50;i++){
+  const d=make(['scooter','charge','group']);
+  assert.equal(d.length,3);assert.equal(new Set(d).size,3);
+  assert.deepEqual(d.slice(0,2).sort(),['bangle','voice'],'the two not played last run come first');
+  assert.ok(make(null).every(k=>DECK.includes(k)))
+ }
+ assert.match(game,/!g\.ride&&g\.deck\.length&&g\.until<=0&&g\.battery>0&&!g\.call&&!g\.waiting&&!paused/);
+ assert.match(fn('step'),/if\(act\)return;/,'never during another card, including the train screen');
+});

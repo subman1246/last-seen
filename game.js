@@ -94,6 +94,9 @@ function missClue(){
  if(act.id==='bangle')leave({source:'Call noise',text:'Ma heard new bangles jingling on your wrist.',supports:[]});
 }
 // Encounters are spread out: about 9 to 13 seconds of walking between them.
+// Five encounters, three per run, never twice: the ones not played last run come first.
+const DECK=['scooter','charge','group','voice','bangle'];
+function pickDeck(){const last=store.get('seen')||[],fresh=L.shuffle(DECK.filter(k=>!last.includes(k)),Math.random),old=L.shuffle(DECK.filter(k=>last.includes(k)),Math.random);return [...fresh,...old].slice(0,3)}
 function strideUntilNext(){return 700+Math.random()*300}
 function drawTimer(){
  const secs=Math.ceil(act.left), n=$('rushCount');
@@ -113,7 +116,7 @@ function rush(seconds,label,onTimeout){
 }
 function startEncounter(id){
  const info=events[id],path=g.path,goal=g.aim;
- g.deck=g.deck.filter(k=>k!==id);g.until=strideUntilNext();g.walk=false;
+ g.deck=g.deck.filter(k=>k!==id);g.until=strideUntilNext();g.walk=false;g.played.push(id);store.set('seen',g.played);
  clearTimeout(toastTimer);$('toast').textContent='';
  if(document.activeElement===$('draft'))$('draft').blur();
  openGame(id);Object.assign(act,{path,goal,encounter:true});
@@ -207,7 +210,7 @@ function step(dt){
  }
  if(g.ride&&!g.path.length){
   g.ride=false;toast('Arrived at '+stops[g.aim].name+'. Press E.');logDay()
- }else if(!g.ride&&g.deck.length&&g.until<=0&&g.battery>0&&!g.call){
+ }else if(!g.ride&&g.deck.length&&g.until<=0&&g.battery>0&&!g.call&&!g.waiting&&!paused){
   startEncounter(g.deck[0]);return
  }
  if(!g.lastGuide||dist(g,g.lastGuide)>15)aim(g.aim)
@@ -744,7 +747,7 @@ function begin(kind){
  audio();paused=false;act=null;mode='intro';page('play');$('paused').hidden=true;$('activity').hidden=true;$('call').hidden=true;$('toast').textContent='';
  const run=L.newRun(kind==='daily'?L.istDate():L.freeSeed(),kind);
  $('modeTag').textContent=kind==='daily'?'Daily Case · '+run.seed:'Free Play';
- g={run,deck:L.shuffle(['scooter','charge'],Math.random),until:strideUntilNext(),rest:0,intro:0,life:0,clock:L.START,cash:300,battery:48,reached:false,exitTime:Infinity,since:0,unread:0,lastReply:-20,online:true,calls:0,lastAI:-99,waiting:false,fails:0,ai:false,thinking:false,again:null,lastThink:-99,nextThink:Infinity,lastMajor:-99,papaUntil:-1,nextHint:70,mood:'calm',moodUntil:0,silence:0,silentUntil:-1,
+ g={run,deck:pickDeck(),played:[],until:strideUntilNext(),rest:0,intro:0,life:0,clock:L.START,cash:300,battery:48,reached:false,exitTime:Infinity,since:0,unread:0,lastReply:-20,online:true,calls:0,lastAI:-99,waiting:false,fails:0,ai:false,thinking:false,again:null,lastThink:-99,nextThink:Infinity,lastMajor:-99,papaUntil:-1,nextHint:70,mood:'calm',moodUntil:0,silence:0,silentUntil:-1,
  x:269,y:917,dir:'down',stride:0,path:[],walk:false,ride:false,aim:'station',guide:[],clicks:[],draft:'',messages:[],drafts:[],puffs:[],boostUntil:0,boostText:0,visits:[{place:'station',name:'Jaipur Junction',time:fmt(L.START),at:0}],here:'station',done:new Set(),gift:'',saver:false,tab:'chat',goodUntil:-1,arrived:false,friend:null,call:null,shared:null,ate:false};
  logDay();openTab('chat');resize();beat=0;last=performance.now();
  tone(374,360,1.3,.045);tone(458,448,1.28,.035);
