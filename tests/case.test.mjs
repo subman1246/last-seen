@@ -37,11 +37,18 @@ test('clues keep only known slots and values, and can be ambiguous',()=>{
  assert.ok(L.supports(c,'meet','who','zoya'));assert.ok(!L.supports(c,'meet','where','zoya'));
  for(const s of L.whereSupports('chai'))assert.ok(L.SECRETS[s.secret].places.includes('chai'));
 });
-test('every secret leaves a soft clue that supports the truth and one decoy',()=>{
+test('every secret leaves a soft clue: a true place, or the truth and one decoy',()=>{
  for(let i=0;i<30;i++){
   const run=L.newRun('soft'+i);
   for(const s of Object.keys(L.SECRETS)){
-   const c=L.secretClue(run,s,900),[sup]=c.supports;
+   const c=L.secretClue(run,s,900);
+   if(c.source==='Phone tower'){
+    // Only the real place is named, and it points at every secret possible there, not at one.
+    assert.equal(c.place,run.truth[s].where);assert.ok(c.text.includes(L.PLACES[run.truth[s].where]));
+    assert.ok(c.supports.every(x=>x.slot==='where'&&x.values.length===1&&x.values[0]===run.truth[s].where));
+    continue
+   }
+   const [sup]=c.supports;
    assert.equal(sup.secret,s);assert.equal(sup.values.length,2);
    assert.ok(sup.values.includes(run.truth[s][sup.slot]));
   }

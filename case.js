@@ -70,8 +70,10 @@ function cleanSupports(list){
  }
  return out
 }
-function addClue(run,{source,text,supports,at=START}){
- const clue={id:'c'+(++run.n.c),time:fmt(at),at,source:String(source),text:String(text),supports:cleanSupports(supports),visible:true};
+// A clue may pin a real place: given, or read from supports that all point at one place.
+function addClue(run,{source,text,supports,at=START,place=null}){
+ const sup=cleanSupports(supports),wh=[...new Set(sup.filter(s=>s.slot==='where').flatMap(s=>s.values))];
+ const clue={id:'c'+(++run.n.c),time:fmt(at),at,source:String(source),text:String(text),supports:sup,visible:true,place:PLACES[place]?place:wh.length===1?wh[0]:null};
  run.clues.push(clue);return clue
 }
 function supports(clue,secret,slot,value){return !!clue?.supports?.some(s=>s.secret===secret&&s.slot===slot&&s.values.includes(value))}
@@ -83,7 +85,8 @@ function secretClue(run,secret,at){
  const slot=SLOTS[Math.floor(run.rand()*3)],t=run.truth[secret],key=secret+'.'+slot,values=shuffle([t[slot],decoy(run,key,t[slot])],run.rand);
  const S=SECRETS[secret];let source,text;
  if(slot==='who'){source='Mutual friend\'s story';text='"Spotted '+FRIENDS[values[0]]+' or maybe '+FRIENDS[values[1]]+' in Jaipur today?? Someone familiar in the corner."'}
- else if(slot==='where'){source='Phone tower';text='Your phone pinged a tower somewhere between '+PLACES[values[0]]+' and '+PLACES[values[1]]+'.'}
+ // The tower only ever names the true place, and a place alone never points at one secret.
+ else if(slot==='where'){return addClue(run,{source:'Phone tower',text:'Your phone pinged a tower near '+PLACES[t.where]+'.',at,place:t.where,supports:whereSupports(t.where)})}
  else{source='Voice note';text='Background noise in your voice note: '+S.noise[values[0]]+', or was it '+S.noise[values[1]]+'?'}
  return addClue(run,{source,text,at,supports:[{secret,slot,values}]})
 }
@@ -176,10 +179,12 @@ function valueOk(secret,slot,value){
 }
 const str=(v,n)=>typeof v==='string'?v.replace(/[\x00-\x1f<>]/g,' ').replace(/\s*[\u2014\u2013]\s*/g,', ').replace(/\s+/g,' ').trim().slice(0,n):'';
 const idOk=v=>typeof v==='string'&&/^[ckm]\d{1,3}$/.test(v);
+// Where Ma last had real word of her, from what Ma can see: the place, how she knows, and when.
+function lastKnown(run){const c=run.clues.filter(c=>c.visible&&c.place).at(-1);return c?{place:PLACES[c.place],source:c.source,time:c.time}:null}
 function mumView(run,{event='reply',clock=START,chat=[],memory='',moment=''}={}){
- return {event,time:fmt(clock),worry:Math.round(run.worry),
+ return {event,time:fmt(clock),worry:Math.round(run.worry),lastKnown:lastKnown(run),
   clues:run.clues.filter(c=>c.visible).slice(-20).map(({id,time,source,text,supports})=>({id,time,source,text,supports})),
-  chat:chat.slice(-10).map(m=>({id:m.id,from:m.me?'daughter':'ma',time:m.time,text:String(m.text).slice(0,160)})),
+  chat:chat.slice(-16).map(m=>({id:m.id,from:m.me?'daughter':'ma',time:m.time,text:String(m.text).slice(0,160)})),
   claims:run.claims.slice(-8).map(({id,msg,time,text,secret,slot,value,denies})=>({id,msg,time,text,secret,slot,value,denies})),
   notebook:Object.fromEntries(BOXES.map(k=>{const b=run.boxes[k];return [k,{state:b.state,value:b.value||null,clueId:b.clueId||null,confidence:b.confidence||0,ruledOut:b.ruledOut.slice()}]})),
   hints:run.hintsGiven.slice(0,3),memory:String(memory||'').slice(0,140),moment:String(moment||'').slice(0,80)}
@@ -188,7 +193,7 @@ function mumView(run,{event='reply',clock=START,chat=[],memory='',moment=''}={})
 function cleanView(v){
  if(!v||typeof v!=='object'||!['reply','clue','idle','call','photo','start'].includes(v.event))return null;
  const clues=(Array.isArray(v.clues)?v.clues:[]).slice(-20).filter(c=>idOk(c?.id)&&c.id[0]==='c').map(c=>({id:c.id,time:str(c.time,9),source:str(c.source,40),text:str(c.text,220),supports:cleanSupports(c.supports)}));
- const chat=(Array.isArray(v.chat)?v.chat:[]).slice(-10).filter(m=>idOk(m?.id)&&m.id[0]==='m').map(m=>({id:m.id,from:m.from==='daughter'?'daughter':'ma',time:str(m.time,9),text:str(m.text,160)}));
+ const chat=(Array.isArray(v.chat)?v.chat:[]).slice(-16).filter(m=>idOk(m?.id)&&m.id[0]==='m').map(m=>({id:m.id,from:m.from==='daughter'?'daughter':'ma',time:str(m.time,9),text:str(m.text,160)}));
  const claims=(Array.isArray(v.claims)?v.claims:[]).slice(-8).filter(k=>idOk(k?.id)&&k.id[0]==='k').map(k=>cleanClaim(k,k.id,idOk(k.msg)?k.msg:null)).filter(Boolean);
  const notebook={};
  for(const key of BOXES){
@@ -197,7 +202,8 @@ function cleanView(v){
    confidence:clamp(Math.round(Number(b.confidence)||0),0,100),ruledOut:(Array.isArray(b.ruledOut)?b.ruledOut:[]).filter(ok)};
   if(!valueOk(s,k,notebook[key].value))notebook[key].value=null
  }
- return {event:v.event,time:str(v.time,9),worry:clamp(Math.round(Number(v.worry)||0),0,100),clues,chat,claims,notebook,
+ const k=v.lastKnown&&typeof v.lastKnown==='object'?v.lastKnown:null,lastKnownPlace=k&&Object.values(PLACES).includes(k.place)?{place:k.place,source:str(k.source,40),time:str(k.time,9)}:null;
+ return {event:v.event,time:str(v.time,9),worry:clamp(Math.round(Number(v.worry)||0),0,100),lastKnown:lastKnownPlace,clues,chat,claims,notebook,
   hints:(Array.isArray(v.hints)?v.hints:[]).slice(0,3).map(h=>str(h,120)).filter(Boolean),memory:str(v.memory,140),moment:str(v.moment,80)}
 }
 function cleanClaim(k,id,msg){
@@ -264,8 +270,9 @@ function comfortOf(text){
  return clamp(c,0,100)
 }
 const LINES={
- accuse:{who:['{v}? Of all people, {v}? Beta, I know.','So {v} is in Jaipur too. Interesting. Very interesting.'],where:['{v}, hmm? Mothers know these things.','You are near {v}, na? Don\'t act smart with me.'],what:['{v}? I was not born yesterday, beta.','{v}. I can see it from here.']},
- bluff:['Sharma aunty\'s cousin lives near {v}. She sees everything, you know.','Someone just told me {v}. Should I believe them or you?','Funny. My friend\'s daughter mentioned {v} today.'],
+ accuse:{who:['{v}? Of all people, {v}? Beta, I know.','So {v} is in Jaipur too. Interesting. Very interesting.'],where:['{v}, hmm? You went there, na? Mothers know these things.','You were at {v}. Don\'t act smart with me.'],what:['{v}? I was not born yesterday, beta.','{v}. I can see it from here.']},
+ bluff:['Someone just told me {v}. Should I believe them or you?','Funny. My friend\'s daughter mentioned {v} today.'],
+ ask:['Where are you now, beta?','Where exactly are you? Tell me the name.','Which place is this now? Just tell me.'],
  contradiction:['You said "{a}". But {b}. Explain that, madam.','"{a}"? Then why does {b}? I am waiting.'],
  askPhoto:['Send me a photo right now. Proof of life.','Photo bhejo, abhi. I want to see your face.'],
  liveLocation:['Send live location NOW. No arguments.','Location share karo. Abhi ke abhi.'],
@@ -317,7 +324,7 @@ function localMum(view){
   const a=claimSet.find(c=>c.id===contradiction.ids[0]);
   message=pickLine(LINES.contradiction,n).replace('{a}',a?.text||'that').replace('{b}','the '+why);
  }else if(top&&top.confidence>=70)message=pickLine(LINES.accuse[top.slot],n).replaceAll('{v}',label(top.value));
- else if(top){move='bluff';message=pickLine(LINES.bluff,n).replace('{v}',label(top.value))}
+ else if(top){move=top.slot==='where'?'text':'bluff';message=top.slot==='where'?pickLine(LINES.ask,n):pickLine(LINES.bluff,n).replace('{v}',label(top.value))}
  else if(view.memory&&!view.chat.some(m=>m.from==='ma'&&m.text.startsWith('Last time')))message=pickLine(LINES.memory,0).replace('{v}',view.memory);
  else if(view.worry>=80){move='call';message=pickLine(LINES.call,n)}
  else if(view.worry>=62&&view.event!=='reply'){move=n%2?'askPhoto':'liveLocation';message=pickLine(LINES[move],n)}
@@ -327,7 +334,7 @@ function localMum(view){
  const mood=contradiction||top?.confidence>=70?'suspicious':view.worry>=80?'angry':comfort>=60?'relieved':view.worry>=40?'worried':'calm';
  return {message,mood,comfort,claims,theories,contradiction,move,dream:DREAMS[n%4],draft:pickLine(DRAFTS,n)}
 }
-const LastSeen={START,SUNSET,TRAIN,FRIENDS,FRIEND_NOTES,PLACES,SECRETS,SLOTS,BOXES,GIFTS,HINTS,SURPRISES,CARDS,MOODS,MOVES,MAJOR,DREAMS,
+const LastSeen={lastKnown,START,SUNSET,TRAIN,FRIENDS,FRIEND_NOTES,PLACES,SECRETS,SLOTS,BOXES,GIFTS,HINTS,SURPRISES,CARDS,MOODS,MOVES,MAJOR,DREAMS,
  fmt,rng,shuffle,istDate,dayBefore,freeSeed,candidates,makeCase,newRun,addClue,supports,whereSupports,secretClue,judge,
  setWorry,answerCall,missCall,complete,canBoard,checkTrain,useCard,truthBomb,lockedCount,score,nextStreak,resultText,isBusted,
  label,mumView,cleanView,validateMum,extractClaims,comfortOf,localMum};

@@ -577,6 +577,7 @@ async function think(event){
  event=g.pendingReply?'reply':event==='reply'?'idle':event;
  if(event==='reply')g.pendingReply=false;
  const owner=g;g.thinking=true;g.lastThink=g.life;g.nextThink=g.life+24+Math.random()*6;thread();
+ g.askSpot=near()?.id||null;
  const asked=g.drafts.findLast(d=>!d.text&&DRAFT_FELT[d.trigger]&&g.life-d.at<30)||null;
  const view=L.mumView(g.run,{event,clock:g.clock,chat:g.messages,memory:g.memory||'',moment:asked?DRAFT_FELT[asked.trigger]:''}),started=performance.now();
  let out=null,source='local';
@@ -638,7 +639,7 @@ function applyMum(out,view,meta={}){
  let move=out.move;
  if(L.MAJOR.includes(move)&&(g.life-g.lastMajor<20||g.call||act?.rush))move='text';
  if(L.MAJOR.includes(move))g.lastMajor=g.life;
- person(out.message);g.mood=out.mood;g.moodUntil=g.life+12;
+ person(placeGuard(out.message));g.mood=out.mood;g.moodUntil=g.life+12;
  if(move==='hint')later(giveHint,1300);
  if(move==='askPhoto'){g.wantPhoto=g.life+30;toast('Ma wants a photo. Send one from the camera.')}
  if(move==='call')later(()=>phoneCall(false),900);
@@ -646,6 +647,16 @@ function applyMum(out,view,meta={}){
  wrongs.forEach((w,i)=>later(()=>{person('Okay okay, not '+L.label(w.value)+'. Sorry beta, I panicked.');g.unread=Math.max(0,g.unread-1);dock();toast('Ma guessed wrong! Worry -10. You earned a '+L.CARDS[w.card]+' card.');happy();logDay()},1600+i*1400));
  if(meta.source&&meta.source!=='local')takeDraft(out.draft,out.dream,meta.asked,fresh);
  logDay();dock()
+}
+// Ma never states a place as fact unless it is her latest real word of where you were and you have not moved since.
+// Places you named yourself she may quote back. Anything else is cut, and she asks instead.
+const PLACE_WORDS={station:/jaipur junction|\bstation\b/i,chai:/chai stall/i,breakfast:/kachori stall/i,auto:/auto stand/i,market:/johari|bazaar/i,charge:/charging point/i,palace:/hawa mahal/i,mural:/peacock/i,books:/book ?shop|bookstore/i,stepwell:/stepwell|baori|baoli/i,roof:/rooftop|\broof\b/i,lake:/\blake|\bghat\b/i};
+function placeGuard(text){
+ const known=g.run.clues.filter(c=>c.visible&&c.place).at(-1)?.place,moved=(near()?.id||null)!==g.askSpot;
+ const said=g.messages.filter(m=>m.me).slice(-3).map(m=>m.text).join(' '),visited=new Set(g.visits.map(v=>v.place));
+ const ok=p=>Object.entries(PLACE_WORDS).every(([id,re])=>!re.test(p)||re.test(said)||(id===known&&visited.has(id)&&!moved));
+ const out=(String(text).match(/[^.!?]+[.!?]*/g)||[String(text)]).filter(ok).join('').trim();
+ return out||'Where are you now, beta?'
 }
 // Ma's secret wish. Three indirect hints arrive inside her nagging over the day.
 const NAGS=['Drink warm water, beta, your throat.','Keep your bag in front in the crowds.','Cover your head, this sun is no joke.','Eat something proper, not just chips.','Do not talk to strangers in autos.'];
@@ -665,7 +676,7 @@ function begin(kind){
  const run=L.newRun(kind==='daily'?L.istDate():L.freeSeed(),kind);
  $('modeTag').textContent=kind==='daily'?'Daily Case · '+run.seed:'Free Play';
  g={run,deck:L.shuffle(['scooter','charge'],Math.random),until:strideUntilNext(),rest:0,intro:0,life:0,clock:L.START,cash:300,battery:48,reached:false,exitTime:Infinity,since:0,unread:0,lastReply:-20,online:true,calls:0,lastAI:-99,waiting:false,fails:0,ai:false,thinking:false,again:null,lastThink:-99,nextThink:Infinity,lastMajor:-99,papaUntil:-1,nextHint:70,mood:'calm',moodUntil:0,memory:store.get('lie')||'',lieText:'',silence:0,silentUntil:-1,
- x:269,y:917,dir:'down',stride:0,path:[],walk:false,ride:false,aim:'station',guide:[],clicks:[],draft:'',messages:[],drafts:[],done:new Set(),gift:'',saver:false,tab:'chat',goodUntil:-1,arrived:false,friend:null,call:null,shared:null,ate:false};
+ x:269,y:917,dir:'down',stride:0,path:[],walk:false,ride:false,aim:'station',guide:[],clicks:[],draft:'',messages:[],drafts:[],visits:[{place:'station',name:'Jaipur Junction',time:fmt(L.START),at:0}],here:'station',done:new Set(),gift:'',saver:false,tab:'chat',goodUntil:-1,arrived:false,friend:null,call:null,shared:null,ate:false};
  logDay();openTab('chat');resize();beat=0;last=performance.now();
  tone(374,360,1.3,.045);tone(458,448,1.28,.035);
  for(let i=0;i<12;i++)tone(85,42,.22,.092-i*.005,i*.22,'triangle');
@@ -854,7 +865,7 @@ function shareLocation(){
  if(!g.call)return;hideCall();
  const p=closest(g,Object.values(stops)),close=dist(g,p)<110;
  moment('location');person('📍 Live location shared',true);bump(-20);g.unread=0;usePower(1);
- later(()=>leave({source:'Live location',text:'Your live location shows you '+(close?'near '+p.name:'on a Jaipur street')+'.',supports:close?L.whereSupports(p.id):[]}),900)
+ later(()=>leave({source:'Live location',text:'Your live location shows you '+(close?'near '+p.name:'on a Jaipur street')+'.',supports:close?L.whereSupports(p.id):[],place:close?p.id:null}),900)
 }
 // Power cards. Papa quiets Ma for 20 seconds, Reverse dodges her and pulls a gift hint, Truth Bomb confesses one box.
 const cardHelp={papa:'Ma goes quiet for 20 s',reverse:'Dodge her, get a gift hint',truth:'Confess one box, worry to 10'};
@@ -973,7 +984,7 @@ function action(a,v,btn){
  case 'skipPlate':destinations(act.plate);break;
  case 'ride':{
  const dest=v,plate=act.plate;
- pay({title:'Auto to '+stops[dest].name,item:'auto ride, Auto stand to '+stops[dest].name,price:60,vendor:'auto RJ 14 '+plate,sub:'Fare',supports:L.whereSupports(dest),
+ pay({title:'Auto to '+stops[dest].name,item:'a trip to '+stops[dest].name,price:60,vendor:'auto RJ 14 '+plate,sub:'Fare',supports:[],
   then:()=>{moment('ride','You were in an auto to '+stops[dest].name+'.');g.ride=true;aim(dest);g.path=[...g.guide];g.clock+=4;tone(91,156,1.8,.045,0,'triangle');toast('Off to '+stops[dest].name+'.')}});break}
  case 'gift':{const k=v;pay({title:L.GIFTS[k],item:L.GIFTS[k].toLowerCase(),price:giftPrices[k],vendor:'a Johari Bazaar stall',sub:'Johari Bazaar',supports:L.whereSupports('market'),
   then:()=>{g.gift=k;L.complete(g.run,'gift');moment('gift','You were buying '+giftName(k)+' for her in Johari Bazaar.');happy();toast('Wrapped for Ma.');aim(nextGoal());logDay()}});break}
@@ -1191,7 +1202,9 @@ function live(dt){
  const v=.028+g.run.worry*.0012;tone(83,40,.24,v);tone(73,36,.23,v*.72,.19);beat=g.life+1.2-g.run.worry*.005
  }
  if(!act)step(dt);
- else if(act.rush){
+ // The real visit log: every place she actually reached, with the time.
+ if(!g.ride){const here=near()?.id||null;if(here!==g.here){g.here=here;if(here)g.visits.push({place:here,name:stops[here].name,time:fmt(g.clock),at:Math.round(g.life)})}}
+ if(act&&act.rush){
   act.left-=dt;
   if(act.left<=0)act.onTimeout();
   else drawTimer()
