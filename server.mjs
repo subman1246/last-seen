@@ -12,7 +12,7 @@ createServer(async(req,res)=>{
  let path=new URL(req.url,'http://localhost').pathname;
  if(path==='/api/mum')return await mum(req,res);
  if(path==='/')path='/index.html';
- if(!/^\/(index\.html|style\.css|game\.js|assets\/[a-z]+\.webp)$/.test(path))throw Error();
+ if(!/^\/(index\.html|style\.css|game\.js|case\.js|assets\/[a-z]+\.webp)$/.test(path))throw Error();
  const file=new URL('.'+path,root);
  const bytes=await readFile(file);
  res.writeHead(200,{'Content-Type':mime[path.split('.').pop()],'X-Content-Type-Options':'nosniff','Content-Length':bytes.byteLength,'Cache-Control':'no-cache'});
