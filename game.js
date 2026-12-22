@@ -478,6 +478,7 @@ function doingNow(){
  if(a==='meet')return planDoing('meet');
  if(a==='sunset'||g.waiting)return 'You were waiting for the sunset with '+L.FRIENDS[T.sunset.who]+' '+PLACE_AT[T.sunset.where]+'.';
  if(g.recent&&g.life<g.recent.until)return g.recent.text;
+ if(g.homeward&&!act&&!g.ride)return 'You were on your way back to Jaipur Junction.';
  if(g.battery<=0)return 'Your phone was dead in your pocket'+at+'.';
  if(g.ride)return 'You were in an auto, the wind in your hair.';
  if(a==='chai')return 'You were pouring a cutting chai at the stall.';
@@ -608,11 +609,11 @@ function isLie(c){
 }
 const boxName=key=>{const [s,k]=key.split('.');return L.SECRETS[s].short+' · '+k};
 function applyMum(out,view,meta={}){
- const r=g.run,mine=g.messages.filter(m=>m.me).at(-1),fresh=[];
+ const r=g.run,mine=g.messages.filter(m=>m.me).at(-1),fresh=[],then=view.event==='reply'&&g.replyDoing||undefined;
  if(view.event==='reply'&&mine){
   // Typed lies become claims in her notebook. Specific, safe truths calm her most.
   for(const c of out.claims){
-   const k={id:'k'+(++r.n.k),msg:mine.id,...c,at:g.clock,time:fmt(g.clock)};k.lie=isLie(k);r.claims.push(k);if(k.lie)fresh.push(moment('lie',g.replyDoing));
+   const k={id:'k'+(++r.n.k),msg:mine.id,...c,at:g.clock,time:fmt(g.clock)};k.lie=isLie(k);r.claims.push(k);if(k.lie)fresh.push(moment('lie',then));
    if(k.lie&&!g.lieText)g.lieText=mine.text.slice(0,90)
   }
   const truth=out.claims.some(c=>c.value||c.denies)&&out.claims.every(c=>!isLie(c));
@@ -630,7 +631,7 @@ function applyMum(out,view,meta={}){
   const list=r.contradictions||=[],ids=out.contradiction.ids,key=[...ids].sort().join('+');
   if(!list.some(x=>[...x.ids].sort().join('+')===key)){
    const reused=list.some(x=>x.ids.some(i=>i[0]==='c'&&ids.includes(i)));
-   list.push({...out.contradiction,time:fmt(g.clock)});g.nbNew=true;fresh.push(moment('contradiction',g.replyDoing));bump(reused?6:12)
+   list.push({...out.contradiction,time:fmt(g.clock)});g.nbNew=true;fresh.push(moment('contradiction',then));bump(reused?6:12)
   }
  }
  if(r.over)return finish(r.over);
@@ -741,7 +742,7 @@ function completeSecret(s,msg){
  const c=L.secretClue(g.run,s,g.clock);
  setTimeout(()=>{if(g&&mode==='city')seen(c)},1600);
  aim(nextGoal());logDay();
- g.recent={text:planDoing(s),until:g.life+25};if(s!=='sunset')moment(s==='meet'?'friend':'ate',g.recent.text)
+ g.recent={text:planDoing(s),until:g.life+(s==='sunset'?4:25)};if(s!=='sunset')moment(s==='meet'?'friend':'ate',g.recent.text)
 }
 // Paying: cash keeps it quiet, UPI is instant but the family account pings Ma.
 function pay(o){
