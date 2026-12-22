@@ -6,6 +6,8 @@ The train pulls in, she steps into Jaipur, and Mum texts “Reached?”. Your mi
 
 ## Play
 
+Play online at [last-seen-snowy.vercel.app](https://last-seen-snowy.vercel.app).
+
 On Windows, double-click **Play.cmd** with Node.js 22.9 or newer installed. Otherwise run `npm start` in this folder and open [the local game](http://127.0.0.1:4173). There are no packages to install. Opening `index.html` directly also works, with the local Mum and no AI. Use landscape orientation.
 
 Pick **Daily Case** (the same day for everyone on the same IST date) or **Free Play** (a random day). A short mission card explains the goal before the clock starts.
