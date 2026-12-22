@@ -65,12 +65,17 @@ test('a box locks only for a right, confident guess citing a visible clue that s
  c.visible=false;
  assert.equal(L.judge(run,{secret:'meet',slot:'who',value:right,clueId:c.id,confidence:95}).result,'rejected');
  c.visible=true;
+ // One clue of one kind is only a suspicion, however confident Ma sounds.
+ assert.equal(L.judge(run,{secret:'meet',slot:'who',value:right,clueId:c.id,confidence:95}).result,'suspected');
+ assert.equal(run.boxes[key].confidence,L.SUSPECT_CAP);
+ L.addClue(run,{source:'Voice note',text:'t',at,supports:[{secret:'meet',slot:'who',values:[right,wrong]}]});
  assert.equal(L.judge(run,{secret:'meet',slot:'who',value:right,clueId:c.id,confidence:70}).result,'locked');
  assert.equal(run.boxes[key].state,'locked');assert.equal(run.boxes[key].clueId,c.id);
  assert.equal(L.judge(run,{secret:'meet',slot:'who',value:right,clueId:c.id,confidence:99}).reason,'already locked');
 });
 test('a wrong accusation lowers worry by 10, earns a power card and is ruled out',()=>{
  const run=L.newRun('wrong'),key='sunset.what',wrong=wrongOf(run,key),c=clueFor(run,'sunset','what',[wrong,truthOf(run,key)]);
+ L.addClue(run,{source:'Voice note',text:'t',at,supports:[{secret:'sunset',slot:'what',values:[wrong,truthOf(run,key)]}]});
  run.worry=50;const cards=Object.values(run.cards).reduce((a,b)=>a+b,0);
  const r=L.judge(run,{secret:'sunset',slot:'what',value:wrong,clueId:c.id,confidence:80});
  assert.equal(r.result,'wrong');assert.ok(L.CARDS[r.card]);
@@ -83,7 +88,7 @@ test('three locked boxes bust a secret and two busted secrets end the day',()=>{
  const run=L.newRun('bust');
  for(const s of ['meet','golgappa']){
   for(const k of L.SLOTS){
-   const c=clueFor(run,s,k,[run.truth[s][k]]),r=L.judge(run,{secret:s,slot:k,value:run.truth[s][k],clueId:c.id,confidence:85});
+   const c=L.addClue(run,{source:'Test',text:'test',at,direct:true,supports:[{secret:s,slot:k,values:[run.truth[s][k]]}]}),r=L.judge(run,{secret:s,slot:k,value:run.truth[s][k],clueId:c.id,confidence:85});
    assert.equal(r.result,'locked');assert.equal(r.busted,k==='what'?s:null);
   }
  }

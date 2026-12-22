@@ -84,14 +84,15 @@ test('the server view is bounded and drops anything Mum should not see',()=>{
 });
 test('the local Mum plays properly: matches clues to boxes, catches a lie and bluffs when unsure',()=>{
  const r=L.newRun('local');
- const strong=L.addClue(r,{source:'UPI alert',text:'x',at:700,supports:[{secret:'golgappa',slot:'what',values:['twelve']}]});
+ const strong=L.addClue(r,{source:'UPI alert',text:'x',at:700,direct:true,supports:[{secret:'golgappa',slot:'what',values:['twelve']}]});
  L.addClue(r,{source:'Phone tower',text:'y',at:705,supports:[{secret:'meet',slot:'who',values:['riya','zoya']}]});
  L.addClue(r,{source:'UPI alert',text:'z',at:710,supports:L.whereSupports('market')});
  const v=L.mumView(r,{event:'reply',clock:715,chat:[{id:'m1',me:true,text:'Main bookshop pe hoon Ma, golgappe bilkul nahi khaye',time:'11:55 AM'}]});
  const out=L.localMum(v),checked=L.validateMum(v,out);
  assert.ok(checked.strict,checked.errors.join());
  const t=out.theories.find(x=>x.secret==='golgappa'&&x.slot==='what');
- assert.ok(t&&t.clueId===strong.id&&t.confidence>=70,'single clear clue becomes an accusation');
+ assert.ok(t&&t.clueId===strong.id&&t.confidence>=70,'a direct clue, the golgappa payment, becomes an accusation');
+ assert.ok(out.theories.every(x=>x.slot!=='where'||x.confidence<=L.SUSPECT_CAP),'a place alone is only a suspicion');
  assert.ok(out.contradiction&&out.contradiction.ids.includes('m1'),'bookshop claim or golgappa denial is caught');
  assert.ok(out.claims.some(c=>c.slot==='where'&&c.value==='books'));
  const calm=L.newRun('calm');L.addClue(calm,{source:'Phone tower',text:'y',at:705,supports:[{secret:'meet',slot:'who',values:['riya','zoya']}]});

@@ -741,7 +741,7 @@ function secretGame(s){
   card('meet',who+' is here!',scene(sceneArt[t.where])+'<p>'+who+', '+esc(L.FRIEND_NOTES[t.who])+'. Ma must never know. <b>'+what+'.</b> Press E when the marker hits the green.</p>'+bar(36,62)+wide('hit','Now! &nbsp;[E]'),sub);act.secret=s
  }else if(s==='golgappa'){
   const price=t.what==='twelve'?60:40;
-  pay({title:'Golgappas with '+who,html:scene('breakfast')+'<p>You have a cold. Ma said no street food. '+who+' already ordered: <b>'+what+'</b>.</p>',sub,price,coins:true,vendor:'Sharma Chaat Corner',item:t.what==='twelve'?'a full plate of golgappas':'golgappas',
+  pay({title:'Golgappas with '+who,html:scene('breakfast')+'<p>You have a cold. Ma said no street food. '+who+' already ordered: <b>'+what+'</b>.</p>',sub,price,coins:true,vendor:'Sharma Chaat Corner',item:t.what==='twelve'?'a full plate of golgappas':'golgappas',direct:true,
    supports:[...L.whereSupports(t.where),{secret:'golgappa',slot:'what',values:price===60?['twelve']:['spicy','icy']}],then:()=>completeSecret('golgappa','Sniff. Totally worth it.')})
  }else if(g.clock<L.SUNSET){
   card('wait','Too early for sunset',scene(sceneArt[t.where])+'<p>'+who+' is on the way. The sun sets around '+fmt(L.SUNSET)+'. Waiting here makes the afternoon fly, and Ma waits too.</p>'+wide('wait','Wait here for sunset')+'<button class="quiet" data-action="close">Come back later</button>',sub)
@@ -765,7 +765,7 @@ function pay(o){
 }
 function paid(o,method){
  closeCard();tone(672,812,.1);
- if(method==='upi')leave({source:'UPI alert',text:'Paid ₹'+o.price+' to '+o.vendor+' for '+o.item+'.',supports:o.supports});
+ if(method==='upi')leave({source:'UPI alert',text:'Paid ₹'+o.price+' to '+o.vendor+' for '+o.item+'.',supports:o.supports,place:o.place,direct:o.direct});
  o.then(method)
 }
 function coins(o){
@@ -792,7 +792,7 @@ function photoGame(id){
  if(g.battery<3){aim('charge');toast('Three per cent needed. Follow the trail to charge.');return}
  const p=id?stops[id]:closest(g,Object.values(stops)),pid=dist(g,p)<75?p.id:null,details=[];
  if(pid)details.push({k:'sign',label:'Sign: '+p.name,text:'A sign in the corner of your photo reads "'+p.name+'".',supports:L.whereSupports(pid)});
- if(g.clock>=L.SUNSET-30)details.push({k:'sky',label:'Orange sky',text:'An orange sky in your photo. The sun is going down.',supports:pid&&L.SECRETS.sunset.places.includes(pid)?[{secret:'sunset',slot:'where',values:[pid]}]:[]});
+ if(g.clock>=L.SUNSET-30)details.push({k:'sky',label:'Orange sky',text:'An orange sky in your photo. The sun is going down.',supports:pid&&L.SECRETS.sunset.places.includes(pid)?[{secret:'sunset',slot:'where',values:[pid]}]:[],direct:!!(pid&&L.SECRETS.sunset.places.includes(pid))});
  else details.push({k:'sky',label:'Bright sky',text:'A bright daytime sky in your photo.',supports:[]});
  if(g.friend&&g.life<g.friend.until)details.push({k:'person',label:L.FRIENDS[g.friend.who]+'’s elbow',text:'A familiar elbow at the edge of your photo. That looks like '+L.FRIENDS[g.friend.who]+'.',supports:[{secret:g.friend.secret,slot:'who',values:[g.friend.who]}]});
  usePower(3);g.clock+=3;tone(900,1300,.08,.04);
@@ -805,7 +805,7 @@ function sendPhoto(){
  closeCard();openTab('chat');person(n>=2?'Look, Ma! (Zoomed in, sorry)':'Look, Ma!',true,img);
  bump(-(n>=details.length?6:24-6*n));g.unread=0;g.lastReply=g.life;g.goodUntil=g.life+7;g.shared=img;usePower(1);dock();
  if(g.wantPhoto){g.wantPhoto=0;bump(-8)}
- kept.forEach((d,i)=>setTimeout(()=>{if(g&&mode==='city')leave({source:'Photo',text:d.text,supports:d.supports})},900+i*1300));
+ kept.forEach((d,i)=>setTimeout(()=>{if(g&&mode==='city')leave({source:'Photo',text:d.text,supports:d.supports,direct:d.direct})},900+i*1300));
  moment('photo');tone(435,855,.2);later(()=>think('photo'),2600)
 }
 function lastTrain(){
@@ -989,7 +989,7 @@ function action(a,v,btn){
  const dest=v,plate=act.plate;
  pay({title:'Auto to '+stops[dest].name,item:'a trip to '+stops[dest].name,price:60,vendor:'auto RJ 14 '+plate,sub:'Fare',supports:[],
   then:()=>{moment('ride','You were in an auto to '+stops[dest].name+'.');g.ride=true;aim(dest);g.path=[...g.guide];g.clock+=4;tone(91,156,1.8,.045,0,'triangle');toast('Off to '+stops[dest].name+'.')}});break}
- case 'gift':{const k=v;pay({title:L.GIFTS[k],item:L.GIFTS[k].toLowerCase(),price:giftPrices[k],vendor:'a Johari Bazaar stall',sub:'Johari Bazaar',supports:L.whereSupports('market'),
+ case 'gift':{const k=v;pay({title:L.GIFTS[k],item:L.GIFTS[k].toLowerCase(),price:giftPrices[k],vendor:'a Johari Bazaar stall',sub:'Johari Bazaar',supports:[],place:'market',
   then:()=>{g.gift=k;L.complete(g.run,'gift');moment('gift','You were buying '+giftName(k)+' for her in Johari Bazaar.');happy();toast('Wrapped for Ma.');aim(nextGoal());logDay()}});break}
  case 'wire':
  if(act.seq[act.idx]!==v){if(act.encounter){resolveEncounter(false);break}closeCard();silence();break}

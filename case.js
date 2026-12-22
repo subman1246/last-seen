@@ -71,9 +71,9 @@ function cleanSupports(list){
  return out
 }
 // A clue may pin a real place: given, or read from supports that all point at one place.
-function addClue(run,{source,text,supports,at=START,place=null}){
+function addClue(run,{source,text,supports,at=START,place=null,direct=false}){
  const sup=cleanSupports(supports),wh=[...new Set(sup.filter(s=>s.slot==='where').flatMap(s=>s.values))];
- const clue={id:'c'+(++run.n.c),time:fmt(at),at,source:String(source),text:String(text),supports:sup,visible:true,place:PLACES[place]?place:wh.length===1?wh[0]:null};
+ const clue={id:'c'+(++run.n.c),time:fmt(at),at,source:String(source),text:String(text),supports:sup,visible:true,place:PLACES[place]?place:wh.length===1?wh[0]:null,direct:!!direct};
  run.clues.push(clue);return clue
 }
 function supports(clue,secret,slot,value){return !!clue?.supports?.some(s=>s.secret===secret&&s.slot===slot&&s.values.includes(value))}
@@ -96,7 +96,17 @@ function bust(run,secret){
  run.busted.push(secret);if(run.busted.length>=2)run.over='busted';return true
 }
 function earnCard(run){const k=Object.keys(CARDS)[Math.floor(run.rand()*3)];run.cards[k]++;return k}
-// The referee. Mum's guess locks a box only if it is right, cites a visible clue that supports it and is confident (70+).
+// What the clues really prove about one guess. Being somewhere is not proof of a secret: every clue that only
+// shows where she was counts together as one kind. A named person, a golgappa payment or a sunset sky photo is direct.
+function evidenceOf(clues,t){
+ const sup=clues.filter(c=>c.visible!==false&&supports(c,t.secret,t.slot,t.value));
+ const direct=sup.some(c=>c.direct||(t.slot==='who'&&c.supports.some(x=>x.secret===t.secret&&x.slot==='who'&&x.values.length===1)));
+ const kinds=new Set(sup.map(c=>t.slot==='where'&&!c.direct?'place':c.source));
+ return {direct,independent:kinds.size,accuse:direct||kinds.size>=2}
+}
+const SUSPECT_CAP=55;
+// The referee. Mum's guess locks a box only if it is right, cites a visible clue that supports it, is confident (70+)
+// and the evidence allows an accusation. Without it, any guess is only a suspicion, capped at 55.
 function judge(run,t){
  const key=t?.secret+'.'+t?.slot,box=run.boxes[key];
  if(!box||!candidates(key).includes(t.value))return {result:'rejected',reason:'unknown box or value'};
@@ -105,7 +115,7 @@ function judge(run,t){
  const clue=run.clues.find(c=>c.id===t.clueId&&c.visible);
  if(!clue)return {result:'rejected',reason:'clue not visible',key};
  if(!supports(clue,t.secret,t.slot,t.value))return {result:'rejected',reason:'clue does not support',key};
- const confidence=clamp(Math.round(Number(t.confidence)||0),0,100),right=run.truth[t.secret][t.slot]===t.value,entry={key,value:t.value,clueId:clue.id,confidence};
+ const confidence=Math.min(evidenceOf(run.clues,t).accuse?100:SUSPECT_CAP,clamp(Math.round(Number(t.confidence)||0),0,100)),right=run.truth[t.secret][t.slot]===t.value,entry={key,value:t.value,clueId:clue.id,confidence};
  if(confidence>=70&&right){
   Object.assign(box,{state:'locked',value:t.value,clueId:clue.id,confidence});run.log.push({...entry,result:'locked'});
   return {result:'locked',key,busted:bust(run,t.secret)?t.secret:null}
@@ -183,7 +193,7 @@ const idOk=v=>typeof v==='string'&&/^[ckm]\d{1,3}$/.test(v);
 function lastKnown(run){const c=run.clues.filter(c=>c.visible&&c.place).at(-1);return c?{place:PLACES[c.place],source:c.source,time:c.time}:null}
 function mumView(run,{event='reply',clock=START,chat=[],memory='',moment=''}={}){
  return {event,time:fmt(clock),worry:Math.round(run.worry),lastKnown:lastKnown(run),
-  clues:run.clues.filter(c=>c.visible).slice(-20).map(({id,time,source,text,supports})=>({id,time,source,text,supports})),
+  clues:run.clues.filter(c=>c.visible).slice(-20).map(({id,time,source,text,supports,place,direct})=>({id,time,source,text,supports,place:place||null,direct:!!direct})),
   chat:chat.slice(-16).map(m=>({id:m.id,from:m.me?'daughter':'ma',time:m.time,text:String(m.text).slice(0,160)})),
   claims:run.claims.slice(-8).map(({id,msg,time,text,secret,slot,value,denies})=>({id,msg,time,text,secret,slot,value,denies})),
   notebook:Object.fromEntries(BOXES.map(k=>{const b=run.boxes[k];return [k,{state:b.state,value:b.value||null,clueId:b.clueId||null,confidence:b.confidence||0,ruledOut:b.ruledOut.slice()}]})),
@@ -192,7 +202,7 @@ function mumView(run,{event='reply',clock=START,chat=[],memory='',moment=''}={})
 // The server accepts only a bounded, well-formed view. Anything else is dropped.
 function cleanView(v){
  if(!v||typeof v!=='object'||!['reply','clue','idle','call','photo','start'].includes(v.event))return null;
- const clues=(Array.isArray(v.clues)?v.clues:[]).slice(-20).filter(c=>idOk(c?.id)&&c.id[0]==='c').map(c=>({id:c.id,time:str(c.time,9),source:str(c.source,40),text:str(c.text,220),supports:cleanSupports(c.supports)}));
+ const clues=(Array.isArray(v.clues)?v.clues:[]).slice(-20).filter(c=>idOk(c?.id)&&c.id[0]==='c').map(c=>({id:c.id,time:str(c.time,9),source:str(c.source,40),text:str(c.text,220),supports:cleanSupports(c.supports),place:PLACES[c.place]?c.place:null,direct:c.direct===true}));
  const chat=(Array.isArray(v.chat)?v.chat:[]).slice(-16).filter(m=>idOk(m?.id)&&m.id[0]==='m').map(m=>({id:m.id,from:m.from==='daughter'?'daughter':'ma',time:str(m.time,9),text:str(m.text,160)}));
  const claims=(Array.isArray(v.claims)?v.claims:[]).slice(-8).filter(k=>idOk(k?.id)&&k.id[0]==='k').map(k=>cleanClaim(k,k.id,idOk(k.msg)?k.msg:null)).filter(Boolean);
  const notebook={};
@@ -300,8 +310,9 @@ function localMum(view){
   }
   const ranked=Object.keys(votes).sort((a,b)=>votes[b]-votes[a]);if(!ranked.length)continue;
   const top=ranked[0],tie=ranked[1]&&votes[ranked[1]]===votes[top];
-  let conf=votes[top]>=1&&!tie?Math.min(90,72+Math.round((votes[top]-1)*12)):tie?48:58;
-  if(view.worry>=65&&conf<70&&conf>=48)conf=72; // a panicking mother guesses
+  // Same rule as the referee: accuse only on direct or two independent kinds of evidence, else suspect.
+  const ev=evidenceOf(view.clues,{secret:s,slot:k,value:top});
+  let conf=tie?48:ev.accuse?Math.min(90,72+Math.round((votes[top]-1)*12)):SUSPECT_CAP;
   if(box.state==='suspected'&&box.value===top&&conf<=box.confidence)continue;
   theories.push({secret:s,slot:k,value:top,clueId:cite[top].id,confidence:conf})
  }
@@ -334,7 +345,7 @@ function localMum(view){
  const mood=contradiction||top?.confidence>=70?'suspicious':view.worry>=80?'angry':comfort>=60?'relieved':view.worry>=40?'worried':'calm';
  return {message,mood,comfort,claims,theories,contradiction,move,dream:DREAMS[n%4],draft:pickLine(DRAFTS,n)}
 }
-const LastSeen={lastKnown,START,SUNSET,TRAIN,FRIENDS,FRIEND_NOTES,PLACES,SECRETS,SLOTS,BOXES,GIFTS,HINTS,SURPRISES,CARDS,MOODS,MOVES,MAJOR,DREAMS,
+const LastSeen={lastKnown,evidenceOf,SUSPECT_CAP,START,SUNSET,TRAIN,FRIENDS,FRIEND_NOTES,PLACES,SECRETS,SLOTS,BOXES,GIFTS,HINTS,SURPRISES,CARDS,MOODS,MOVES,MAJOR,DREAMS,
  fmt,rng,shuffle,istDate,dayBefore,freeSeed,candidates,makeCase,newRun,addClue,supports,whereSupports,secretClue,judge,
  setWorry,answerCall,missCall,complete,canBoard,checkTrain,useCard,truthBomb,lockedCount,score,nextStreak,resultText,isBusted,
  label,mumView,cleanView,validateMum,extractClaims,comfortOf,localMum};
