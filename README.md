@@ -32,7 +32,7 @@ Pick **Daily Case** (the same day for everyone on the same IST date) or **Free P
 * **Power cards**, one of each to start: **Papa** quiets Ma for 20 seconds, **Reverse** dodges her question and forces a gift hint, and **Truth Bomb** confesses one box, resets worry to 10 and makes her forget one other clue.
 * **The gift.** Ma secretly wants one of six gifts and hides three hints in her nagging. The right gift earns a big bonus and a softer ending. The wrong one gets “Beta, what is this?”
 * **Surprises.** Two per run: an aunty spots you, a friend tags you, a cow takes your bag, or “send live location NOW”. Each forces a quick choice with a cost either way.
-* **The ending** happens in Ma's kitchen. Red strings run from each clue to the guess it caused, built from your run. Then come her deleted drafts, the gift reaction, your score and rank, best score, daily streak and a copyable result with no spoilers. Next time, Ma remembers one lie you told.
+* **The ending** starts in Ma's kitchen, where red strings run from each clue to the guess it caused. Then her phone lights up in the dark: every message she typed during your day and deleted plays back in order, each beside what you were really doing at that minute and the small thing she sent instead. Drafts come from the real moments of your run (arrival, silences, a dying battery, lies, missed calls, photos, sunset, heading home), worded by the live AI when it answered and by written lines when it did not. The last one uses something true from your day. Then a quiet moment in the kitchen with the gift, and only after that your score, rank, best score, daily streak and a copyable result with no spoilers. Next time, Ma remembers one lie you told.
 
 ## AI Mum
 

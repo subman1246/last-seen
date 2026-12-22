@@ -41,7 +41,7 @@ function esc(s){return String(s).replace(/[&<>"']/g,ch=>'&#'+ch.charCodeAt(0)+';
 const fmt=L.fmt;
 function read(k){try{return localStorage.getItem('reach.'+k)}catch{return null}}
 function write(k,v){try{localStorage.setItem('reach.'+k,v)}catch{}}
-let mode='home',g,paused=false,sound=true,act=null,held=new Set(),ac,beat=0,last=performance.now(),W,H,camera,toastTimer,replay=null;
+let mode='home',g,paused=false,sound=true,act=null,held=new Set(),ac,beat=0,last=performance.now(),W,H,camera,toastTimer,replay=null,hush=null,boardTimer;
 const CLOCK_RATE=1.9; // game minutes per real second: 10:00 AM to 7:40 PM is about five minutes
 function tone(from,to,len,volume=.05,delay=0,wave='sine'){
  if(!sound||!ac||paused||document.hidden)return;
@@ -110,7 +110,6 @@ function resolveEncounter(won,message){
  const {id,path,goal}=act,info=events[id];
  if(!won){g.clock+=info.cost;message=info.miss+' · +'+info.cost+' min';tone(340,135,.38,.055);if(id==='charge')silence()}
  closeCard();aim(goal);g.path=path||[];g.rest=1.2;toast(message);logDay();
- if(!won)note('I put the phone down. Then I picked it up to see if you had called.',id==='scooter'?'autos':'maze')
 }
 const lanes=[],nodes=[],edges=[];
 function road(coords){
@@ -331,7 +330,7 @@ function updateHud(){
  if(g.hint!==hint){$('hint').innerHTML=hint;g.hint=hint;$('hint').className=!hint?'empty':active?'active':''}
 }
 function person(text,me=false,photo=null){
- g.messages.push({id:'m'+(g.messages.length+1),text,me,photo,time:fmt(g.clock),at:g.life});
+ g.messages.push({id:'m'+(g.messages.length+1),text,me,photo,time:fmt(g.clock),at:g.life,doing:me||mode==='ending'?'':doingNow()});
  if(!me){if(!g.unread)g.since=g.life;g.unread++;buzz()}
  if(g.tab==='chat')thread();dock();
 }
@@ -407,8 +406,8 @@ function mission(){
  paused=true;held.clear();$('paused').hidden=false;
  $('paused').innerHTML='<div class="card mission"><small>'+(g.run.mode==='daily'?'Daily Case · '+g.run.seed:'Free Play')+'</small><h2>Your secret day</h2><ol><li>'+icon('secret')+'<span><b>Do 3 secret plans</b> on the left: meet '+f+', golgappas with a cold, and the sunset.</span></li><li>'+icon('gift')+'<span><b>Buy Ma a gift.</b> She drops hints about what she wants.</span></li><li>'+icon('train')+'<span><b>Catch the 7:40 PM train.</b></span></li><li>'+icon('eye')+'<span><b>Ma is watching.</b> Payments, photos and calls leave clues. 3 locked boxes in her notebook bust a plan. 2 busts, or worry at 100 twice, and you are grounded.</span></li></ol><button class="wide" data-action="resume">Let\'s go</button></div>'
 }
-function flat(){g.tab='off';dock();app.innerHTML='<div class="phonePanel"><h3>Phone flat</h3><p>Mum can’t reach you, and every silent minute counts. Follow the road to the charging point.</p><button class="wide" data-go="charge">Walk to the charger</button></div>';if(mode==='city')aim('charge')}
-function usePower(n){g.battery=Math.max(0,g.battery-n);if(!g.battery&&g.tab!=='off')flat()}
+function flat(){moment('dead');g.tab='off';dock();app.innerHTML='<div class="phonePanel"><h3>Phone flat</h3><p>Mum can’t reach you, and every silent minute counts. Follow the road to the charging point.</p><button class="wide" data-go="charge">Walk to the charger</button></div>';if(mode==='city')aim('charge')}
+function usePower(n){const was=g.battery;g.battery=Math.max(0,g.battery-n);if(was>15&&g.battery<=15)moment('battery');if(!g.battery&&g.tab!=='off')flat()}
 function updateFinder(force=false){
  if(!$('finder'))return;const p=closest(g,Object.values(stops)),id=dist(g,p)<75?p.id:'';
  if(!force&&g.finder===id)return;g.finder=id;
@@ -439,11 +438,122 @@ function reply(text){
  bump(-(g.unread?relief:relief/3));
  g.unread=0;g.goodUntil=g.life+6;g.reached=true;person(content,true);tone(510,820,.16);usePower(1);
  if(mode==='intro'){g.exitTime=g.intro+.35;logDay();g.firstReply=content}
- else{const p=closest(g,Object.values(stops));g.replyAt={spot:dist(g,p)<75?p.id:null,friend:!!(g.friend&&g.life<g.friend.until)};g.pendingReply=true;think('reply')}
+ else{const p=closest(g,Object.values(stops));g.replyAt={spot:dist(g,p)<75?p.id:null,friend:!!(g.friend&&g.life<g.friend.until)};g.replyDoing=doingNow();g.pendingReply=true;think('reply')}
 }
-function note(t,kind){
- const draft={time:fmt(g.clock),kind,text:t,unread:g.unread,worry:Math.round(g.run.worry),last:g.messages.filter(m=>m.me).at(-1)?.text||'',lastTime:g.messages.filter(m=>m.me).at(-1)?.time||'',lastFrom:g.messages.filter(m=>!m.me).at(-1)?.text||'',at:g.life};
- g.memories.push(draft);return draft
+// Ma's unsent drafts. Each real moment of the day leaves one; the live AI's draft field words it when it can.
+const DRAFT_LINES={
+ arrival:['I shouted this morning. I wanted to say be careful.','Your tiffin is still on the counter. I packed it anyway.'],
+ silence:['I called the station enquiry. I told them I was asking for a neighbour.','Two ticks. Still not blue. Two ticks.','Just send a dot, beta. One dot is enough.','Papa says leave her alone. I am leaving you alone. See?','I am not counting the minutes. Fourteen.'],
+ battery:['Did you take the charger I kept in the side pocket?','Keep some battery for the road home. Please.'],
+ dead:['Phone is off. It is only the battery. It is only the battery.','If something happens, who will they call? Is my number written anywhere?'],
+ lie:['You said you ate. You always say you ate.','Am I so strict that you had to lie to me?','I could tell from the way you typed. It is okay. It is not okay.'],
+ contradiction:['Am I so strict that you had to lie to me?','I am not angry. I only want to be someone you can tell things to.','My phone told me where you were before you did.'],
+ missed:['It rang till the end. Maybe the bazaar is too loud. Maybe.','Pick up once. I will not even talk. I will just listen.'],
+ location:['I opened the map only to see your little blue dot.','You are somewhere I have never been. I read every street name.'],
+ photo:['I zoomed in on your photo, hoping to see your face in a reflection.','You look thinner. Or it is the camera. Eat something, beta.'],
+ sunset:['It is getting dark there. Please be near people.','The sky went orange here also. I wondered if you were looking at it.'],
+ home:['When you were small you told me everything.','Your room is clean. I cleaned it twice today.'],
+ ate:['You said you ate. You always say you ate.','Is your throat okay? Cold things will make it worse, na.'],
+ friend:['Who is near you? Just tell me one name.','Are you with someone? I only want to know you are not alone.'],
+ ride:['Did you check the auto number? I always check. You know that.'],
+ gift:['Do not spend money on me. Keep it for the auto home.'],
+ reply:['I made two cups of chai again. Yours has gone cold.','Papa asked if you called. I said yes. I lied also.','I wanted to ask about your day properly. Not like an exam.','You did not need me today. I am happy. I am also something else.','I keep your old school bag in the cupboard still.']
+};
+const DRAFT_SENT={arrival:'Reached?',silence:'Beta?',battery:'Charge your phone.',dead:'Call when you can.',lie:'Ok beta.',contradiction:'Hmm. Ok.',missed:'Call me when free.',location:'Ok.',photo:'Nice. Eat something.',sunset:'Leave on time, beta.',home:'Accha. Come safely.',ate:'Eat properly.',friend:'Ok. Be careful.',ride:'Sit properly in the auto.',gift:'Accha.',reply:'Ok beta.'},SENT_SPARE=['Ok beta.','Hmm.','Accha.','Theek hai.','Ok.','Drink water.','Hmm. Ok.'];
+// What Ma herself can see at that moment. The AI gets only this, never the truth.
+const DRAFT_FELT={arrival:'she has just reached Jaipur',silence:'she has not replied for a while',dead:'her phone has switched off',lie:'her last message did not sound true',contradiction:'her story does not match what Ma saw',missed:'she did not pick up Ma\'s call',location:'Ma asked for her live location',photo:'she just sent Ma a photo',sunset:'it is getting dark in Jaipur',home:'her train home is soon'};
+const DRAFT_WEIGHT={dead:6,missed:6,contradiction:5,lie:5,sunset:4,location:4,silence:3,battery:3,photo:3,home:2,arrival:2};
+const DRAFT_DREAM={dead:'maze',missed:'wrongtrain',silence:'maze',contradiction:'pigeon',lie:'pigeon',sunset:'autos',location:'maze',battery:'maze',photo:'pigeon',home:'wrongtrain'};
+const DRAFT_CAP={silence:3,lie:2,contradiction:2,reply:3},FILL=['ate','friend','ride','gift','reply'];
+const PLACE_AT={station:'at Jaipur Junction',chai:'at the chai stall',breakfast:'at the kachori stall',auto:'at the auto stand',market:'in Johari Bazaar',charge:'at the charging point',palace:'near Hawa Mahal',mural:'in Peacock lane',books:'at the bookshop',stepwell:'at the stepwell',roof:'on the rooftop',lake:'at the lakeside ghat'};
+const DOING={meet:{lassi:'sharing a lassi with',selfie:'taking selfies with',pillion:'riding pillion behind'},
+ golgappa:{spicy:'laughing over extra spicy golgappas with',icy:'eating ice-cold golgappas with',twelve:'counting golgappas up to twelve with'},
+ sunset:{ledge:'sitting on a ledge with',kite:'flying a kite with',lamps:'waiting for the lamps to come on with'}};
+const giftName=k=>(['dupatta','mug','ghewar'].includes(k)?'a ':'')+L.GIFTS[k].toLowerCase();
+function planDoing(s){const t=g.run.truth[s];return 'You were '+DOING[s][t.what]+' '+L.FRIENDS[t.who]+' '+PLACE_AT[t.where]+'.'}
+// What she was really doing at this minute, from the game state, for the ending.
+function doingNow(){
+ if(mode==='intro')return 'You were stepping off the train at Jaipur Junction.';
+ const a=act?.id,p=near(),at=p?' '+PLACE_AT[p.id]:'',T=g.run.truth;
+ if(a==='meet')return planDoing('meet');
+ if(a==='sunset'||g.waiting)return 'You were waiting for the sunset with '+L.FRIENDS[T.sunset.who]+' '+PLACE_AT[T.sunset.where]+'.';
+ if(g.recent&&g.life<g.recent.until)return g.recent.text;
+ if(g.battery<=0)return 'Your phone was dead in your pocket'+at+'.';
+ if(g.ride)return 'You were in an auto, the wind in your hair.';
+ if(a==='chai')return 'You were pouring a cutting chai at the stall.';
+ if(a==='gift')return 'You were choosing a gift for her in Johari Bazaar.';
+ if(a==='photo')return 'You were framing a photo for her'+at+'.';
+ if(a==='scooter')return 'You were dodging scooters in the old city.';
+ if(a==='charge')return 'You were fixing your charger wire'+at+'.';
+ if(a==='surprise'&&act.kind){const s={aunty:'You were trying not to be seen by Sharma Aunty',cow:'You were pulling your bag back from a cow',tagged:'You were staring at a story you were tagged in'}[act.kind];if(s)return s+at+'.'}
+ if(g.friend&&g.life<g.friend.until)return 'You were walking with '+L.FRIENDS[g.friend.who]+at+'.';
+ if(p)return 'You were '+PLACE_AT[p.id]+'.';
+ return 'You were walking through the Pink City.'
+}
+function moment(trigger,doing){
+ if(!g?.drafts||mode==='home')return null;
+ if(g.drafts.filter(d=>d.trigger===trigger).length>=(DRAFT_CAP[trigger]||1))return null;
+ const d={trigger,at:g.life,clock:g.clock,time:fmt(Math.min(g.clock,L.TRAIN)),doing:doing||doingNow(),text:'',ai:false};
+ g.drafts.push(d);return d
+}
+const plain=s=>String(s).toLowerCase().replace(/[^a-z ]/g,'').replace(/\s+/g,' ').trim();
+// Two drafts are the same if they share any run of four words.
+const grams=t=>{const w=plain(t).split(' ');return new Set(w.slice(0,-3).map((x,i)=>w.slice(i,i+4).join(' ')))};
+const sameDraft=(a,b)=>{if(plain(a)===plain(b))return true;const B=grams(b);return [...grams(a)].some(x=>B.has(x))};
+// Game words, or talking about her instead of to her, and the written line is used instead.
+const DRAFT_BAN=/notebook|clue|worry|score|secret|game|level|\bbox|\bpoints?\b|\bshe\b|\bher\b|\bherself\b|payment|upi|notification|proof|evidence|caught|suspect|museum|hotel|machine/i;
+// The AI's draft words the moment Ma was asked about, else one its own answer made, else it stands as a quiet moment of its own.
+function takeDraft(text,dream,asked,fresh){
+ text=String(text||'').trim();
+ if(!text||text.length>140||DRAFT_BAN.test(text)||g.drafts.some(d=>d.text&&sameDraft(d.text,text)))return;
+ const open=[asked,...fresh].find(d=>d&&!d.text&&g.drafts.includes(d))||moment('reply');
+ if(open){open.text=text;open.ai=true;if(L.DREAMS.includes(dream))open.dream=dream}
+}
+// The drafts the ending plays: 7 to 10, in time order, never the same words twice.
+function draftList(){
+ const used=[],fresh=t=>t&&!used.some(u=>sameDraft(u,t)),line=k=>(DRAFT_LINES[k]||[]).find(fresh)||DRAFT_LINES.reply.find(fresh);
+ const word=d=>{const w=d.ai&&fresh(d.text)&&!DRAFT_BAN.test(d.text)?d.text:line(d.trigger);if(w)used.push(w);return w};
+ let out=g.drafts.slice().sort((a,b)=>a.at-b.at).map(d=>({...d,words:word(d)})).filter(d=>d.words);
+ const weight=d=>FILL.includes(d.trigger)&&!d.ai?0:d.ai?(DRAFT_WEIGHT[d.trigger]||1)+.5:DRAFT_WEIGHT[d.trigger]||1;
+ while(out.length>10){
+  const pool=out.filter(d=>!['arrival','home'].includes(d.trigger)),low=pool.reduce((m,d)=>weight(d)<weight(m)||(weight(d)===weight(m)&&d.trigger==='silence')?d:m,pool[0]);
+  out.splice(out.indexOf(low),1)
+ }
+ // Too few: Ma also typed something before her real texts. Use those minutes.
+ const mums=g.messages.filter(m=>!m.me&&m.at!==undefined&&!out.some(d=>Math.abs(d.at-m.at)<8));
+ for(let i=0;out.length<7&&i<mums.length;i++){
+  const m=mums[Math.floor(i*mums.length/Math.max(1,7-out.length+i))]||mums[i];if(out.some(d=>d.at===m.at))continue;
+  const w=line('reply');if(!w)break;used.push(w);out.push({trigger:'reply',at:m.at,time:m.time,doing:m.doing||'You were walking through the Pink City.',words:w,sent:m.text.length<=34?m.text:''})
+ }
+ out.sort((a,b)=>a.at-b.at);
+ const sentUsed=new Set();
+ for(const d of out){
+  if(!d.sent){const m=g.messages.find(m=>!m.me&&m.at>=d.at-.5&&m.at<=d.at+20&&m.text.length<=34&&!sentUsed.has(m.text));if(m)d.sent=m.text}
+  if(!d.sent||sentUsed.has(d.sent))d.sent=[DRAFT_SENT[d.trigger],...SENT_SPARE].find(t=>t&&!sentUsed.has(t))||'Ok beta.';
+  sentUsed.add(d.sent)
+ }
+ // The same place twice in a row reads as still being there.
+ out.forEach((d,i)=>{if(i&&d.doing===out[i-1].doing.replace('You were still ','You were '))d.doing=d.doing.replace(/^You were /,'You were still ')});
+ // Her imagined pictures sit behind the three strongest.
+ const pics=new Set();
+ out.slice().sort((a,b)=>weight(b)-weight(a)||b.at-a.at).slice(0,3).forEach(d=>{let p=d.dream||DRAFT_DREAM[d.trigger]||'maze';if(pics.has(p))p=L.DREAMS.find(x=>!pics.has(x))||p;pics.add(p);d.pic=p});
+ return out
+}
+// The last draft uses one true thing from this run.
+function lastDraft(){
+ const r=g.run,T=r.truth,F=s=>L.FRIENDS[T[s].who],locked=s=>L.SLOTS.filter(k=>r.boxes[s+'.'+k].state==='locked').length;
+ if(g.result==='won'){
+  const s=Object.keys(L.SECRETS).filter(locked).sort((a,b)=>locked(b)-locked(a))[0];
+  if(!s)return 'I don\'t know what you did today. I hope it was wonderful.';
+  const where=r.boxes[s+'.where'].state==='locked'?' '+PLACE_AT[T[s].where]:'';
+  return (s==='golgappa'?'I knew about the golgappas'+where:s==='meet'?'I knew you were with '+F('meet')+where:'I knew you stayed for the sunset'+where)+'. You sounded so happy. I let you have your day.'
+ }
+ if(g.result==='busted'){const s=r.busted[0];return (s==='meet'?'I know you were with '+F('meet'):s==='golgappa'?'I know about the golgappas':'I know you stayed for the sunset')+'. It does not matter now. Just reach home safe.'}
+ if(g.result==='train')return 'The 7:40 has gone without you. Stay near the ticket counter. I only want you home safe.';
+ return 'I could not reach you, so I called Papa. I was scared, not angry. Just reach home safe.'
+}
+function finalDoing(){
+ return {won:'You were on the 7:40, finding your seat.',train:'You were on the platform, watching the 7:40 leave.',busted:'You were walking back to the platform, very slowly.',worry:'You were at Jaipur Junction, waiting for Papa.'}[g.result]
 }
 // A clue Mum can now see. The notebook and her brain pick it up from here.
 function seen(c){
@@ -463,7 +573,8 @@ async function think(event){
  event=g.pendingReply?'reply':event==='reply'?'idle':event;
  if(event==='reply')g.pendingReply=false;
  const owner=g;g.thinking=true;g.lastThink=g.life;g.nextThink=g.life+24+Math.random()*6;thread();
- const view=L.mumView(g.run,{event,clock:g.clock,chat:g.messages,memory:g.memory||''}),started=performance.now();
+ const asked=g.drafts.findLast(d=>!d.text&&DRAFT_FELT[d.trigger]&&g.life-d.at<30)||null;
+ const view=L.mumView(g.run,{event,clock:g.clock,chat:g.messages,memory:g.memory||'',moment:asked?DRAFT_FELT[asked.trigger]:''}),started=performance.now();
  let out=null,source='local';
  // Spread the 14 AI calls over the run; the local Mum answers in between.
  const gap=g.life-g.lastAI;
@@ -480,7 +591,7 @@ async function think(event){
  if(!out)out=L.localMum(view);
  const pause=Math.max(0,(source==='local'?900+Math.random()*900:250)-(performance.now()-started));
  later(()=>{
-  g.thinking=false;applyMum(out,view);thread();
+  g.thinking=false;applyMum(out,view,{source,asked});thread();
   if(g.again){const e=g.again;g.again=null;later(()=>think(e),2500)}
  },pause);
  setTimeout(()=>{if(g===owner&&mode!=='city')g.thinking=false},pause+50)
@@ -493,12 +604,12 @@ function isLie(c){
  return false
 }
 const boxName=key=>{const [s,k]=key.split('.');return L.SECRETS[s].short+' · '+k};
-function applyMum(out,view){
- const r=g.run,mine=g.messages.filter(m=>m.me).at(-1);
+function applyMum(out,view,meta={}){
+ const r=g.run,mine=g.messages.filter(m=>m.me).at(-1),fresh=[];
  if(view.event==='reply'&&mine){
   // Typed lies become claims in her notebook. Specific, safe truths calm her most.
   for(const c of out.claims){
-   const k={id:'k'+(++r.n.k),msg:mine.id,...c,at:g.clock,time:fmt(g.clock)};k.lie=isLie(k);r.claims.push(k);
+   const k={id:'k'+(++r.n.k),msg:mine.id,...c,at:g.clock,time:fmt(g.clock)};k.lie=isLie(k);r.claims.push(k);if(k.lie)fresh.push(moment('lie',g.replyDoing));
    if(k.lie&&!g.lieText)g.lieText=mine.text.slice(0,90)
   }
   const truth=out.claims.some(c=>c.value||c.denies)&&out.claims.every(c=>!isLie(c));
@@ -516,7 +627,7 @@ function applyMum(out,view){
   const list=r.contradictions||=[],ids=out.contradiction.ids,key=[...ids].sort().join('+');
   if(!list.some(x=>[...x.ids].sort().join('+')===key)){
    const reused=list.some(x=>x.ids.some(i=>i[0]==='c'&&ids.includes(i)));
-   list.push({...out.contradiction,time:fmt(g.clock)});g.nbNew=true;bump(reused?6:12)
+   list.push({...out.contradiction,time:fmt(g.clock)});g.nbNew=true;fresh.push(moment('contradiction',g.replyDoing));bump(reused?6:12)
   }
  }
  if(r.over)return finish(r.over);
@@ -529,7 +640,7 @@ function applyMum(out,view){
  if(move==='call')later(()=>phoneCall(false),900);
  if(move==='liveLocation')later(askLocation,900);
  wrongs.forEach((w,i)=>later(()=>{person('Okay okay, not '+L.label(w.value)+'. Sorry beta, I panicked.');g.unread=Math.max(0,g.unread-1);dock();toast('Ma guessed wrong! Worry -10. You earned a '+L.CARDS[w.card]+' card.');happy();logDay()},1600+i*1400));
- const memo=note(out.draft,out.dream);memo.generated=true;
+ if(meta.source&&meta.source!=='local')takeDraft(out.draft,out.dream,meta.asked,fresh);
  logDay();dock()
 }
 // Ma's secret wish. Three indirect hints arrive inside her nagging over the day.
@@ -550,7 +661,7 @@ function begin(kind){
  const run=L.newRun(kind==='daily'?L.istDate():L.freeSeed(),kind);
  $('modeTag').textContent=kind==='daily'?'Daily Case · '+run.seed:'Free Play';
  g={run,deck:L.shuffle(['scooter','charge'],Math.random),until:strideUntilNext(),rest:0,intro:0,life:0,clock:L.START,cash:300,battery:48,reached:false,exitTime:Infinity,since:0,unread:0,lastReply:-20,online:true,calls:0,lastAI:-99,waiting:false,fails:0,ai:false,thinking:false,again:null,lastThink:-99,nextThink:Infinity,lastMajor:-99,papaUntil:-1,nextHint:70,mood:'calm',moodUntil:0,memory:store.get('lie')||'',lieText:'',silence:0,silentUntil:-1,
- x:269,y:917,dir:'down',stride:0,path:[],walk:false,ride:false,aim:'station',guide:[],clicks:[],draft:'',messages:[],memories:[],done:new Set(),gift:'',saver:false,tab:'chat',goodUntil:-1,arrived:false,friend:null,call:null,shared:null,ate:false};
+ x:269,y:917,dir:'down',stride:0,path:[],walk:false,ride:false,aim:'station',guide:[],clicks:[],draft:'',messages:[],drafts:[],done:new Set(),gift:'',saver:false,tab:'chat',goodUntil:-1,arrived:false,friend:null,call:null,shared:null,ate:false};
  logDay();openTab('chat');resize();beat=0;last=performance.now();
  tone(374,360,1.3,.045);tone(458,448,1.28,.035);
  for(let i=0;i<12;i++)tone(85,42,.22,.092-i*.005,i*.22,'triangle');
@@ -566,7 +677,6 @@ function homeRecords(){
 homeRecords();
 function leaveStation(){
  mode='city';aim(nextGoal());logDay();g.nextThink=g.life+8;g.lastGuide=null;
- note('I nearly got on that train with you. Did you see me wave?','maze');
  mission();toast('Your secret plan is on the left. Walk with WASD or tap a place.');
  if(g.memory)later(()=>{if(!g.messages.some(m=>!m.me&&m.text.startsWith('Last time')))person('Last time you told me “'+g.memory+'”. I remember everything, beta.')},9000);
 }
@@ -628,7 +738,7 @@ function completeSecret(s,msg){
  const c=L.secretClue(g.run,s,g.clock);
  setTimeout(()=>{if(g&&mode==='city')seen(c)},1600);
  aim(nextGoal());logDay();
- note(s==='sunset'?'The sky went orange here too. I wondered if you were looking at it.':'I heard you laugh in my head today. It sounded like you were not alone.',s==='meet'?'pigeon':s==='golgappa'?'autos':'wrongtrain')
+ g.recent={text:planDoing(s),until:g.life+25};if(s!=='sunset')moment(s==='meet'?'friend':'ate',g.recent.text)
 }
 // Paying: cash keeps it quiet, UPI is instant but the family account pings Ma.
 function pay(o){
@@ -647,7 +757,7 @@ function coins(o){
 function chaiGame(){card('chai','Just the right pour',scene('chai')+'<p>Press E when the line hits green. Don’t spill. Ma notices stains.</p>'+bar(40,65)+wide('pour','Pour chai · ₹15 &nbsp; [E]'),'Chai stall')}
 function breakfastGame(){
  pay({title:'Kachori breakfast',html:scene('breakfast'),price:35,coins:true,vendor:'Rawat Kachori',item:'2 pyaaz kachori and chai',sub:'Kachori stall',supports:L.whereSupports('breakfast'),
-  then:()=>{g.ate=true;g.done.add('breakfast');bump(-8);happy();toast('Hot kachori. Ma will be glad you ate.');logDay()}})
+  then:()=>{g.ate=true;g.done.add('breakfast');g.recent={text:'You were eating hot kachori at the kachori stall.',until:g.life+20};moment('ate',g.recent.text);bump(-8);happy();toast('Hot kachori. Ma will be glad you ate.');logDay()}})
 }
 function autoGame(){
  let plate=L.shuffle(['4831','7623','1386','8249'],Math.random)[0],plates=L.shuffle([plate,plate[0]+plate[2]+plate[1]+plate[3],plate.slice(0,2)+plate[3]+plate[2]],Math.random);
@@ -678,7 +788,7 @@ function sendPhoto(){
  bump(-(n>=details.length?6:24-6*n));g.unread=0;g.lastReply=g.life;g.goodUntil=g.life+7;g.shared=img;usePower(1);dock();
  if(g.wantPhoto){g.wantPhoto=0;bump(-8)}
  kept.forEach((d,i)=>setTimeout(()=>{if(g&&mode==='city')leave({source:'Photo',text:d.text,supports:d.supports})},900+i*1300));
- note('I zoomed in on your photo, hoping to see you in a reflection.','pigeon');tone(435,855,.2);later(()=>think('photo'),2600)
+ moment('photo');tone(435,855,.2);later(()=>think('photo'),2600)
 }
 function lastTrain(){
  if(!L.canBoard(g.run)){const left=goals().filter(x=>!x.done&&x.id!=='train').map(x=>x.title);toast('Not yet. Still to do: '+left.join(', ')+'.');return}
@@ -731,14 +841,14 @@ function answer(){
 }
 function decline(){
  if(!g.call)return;const kind=g.call.kind;hideCall();
- if(kind==='urgent'){L.missCall(g.run);return finish('worry')}
- if(kind==='location'){bump(12);person('Weak network? Since when does Jaipur have weak network? Hmm.');return}
- bump(10);person('You cut my call? Okay. Okay.')
+ if(kind==='urgent'){moment('missed');L.missCall(g.run);return finish('worry')}
+ if(kind==='location'){moment('location');bump(12);person('Weak network? Since when does Jaipur have weak network? Hmm.');return}
+ moment('missed');bump(10);person('You cut my call? Okay. Okay.')
 }
 function shareLocation(){
  if(!g.call)return;hideCall();
  const p=closest(g,Object.values(stops)),close=dist(g,p)<110;
- person('📍 Live location shared',true);bump(-20);g.unread=0;usePower(1);
+ moment('location');person('📍 Live location shared',true);bump(-20);g.unread=0;usePower(1);
  later(()=>leave({source:'Live location',text:'Your live location shows you '+(close?'near '+p.name:'on a Jaipur street')+'.',supports:close?L.whereSupports(p.id):[]}),900)
 }
 // Power cards. Papa quiets Ma for 20 seconds, Reverse dodges her and pulls a gift hint, Truth Bomb confesses one box.
@@ -813,8 +923,8 @@ function action(a,v,btn){
  if(a==='copy')return copyResult(btn);
  if(a==='restart')return begin();
  if(a==='rewind')return rewind();
- if(a==='skip')return finishRewind();
- if(a==='continue'){replay.t=12;return}
+ if(a==='skip')return skipDrafts();
+ if(a==='hush'){if(hush&&hush.t>1)finishRewind();return}
  if(paused||mode!=='city')return;
  if(a==='answer')return answer();
  if(a==='decline'||a==='stall')return decline();
@@ -859,9 +969,9 @@ function action(a,v,btn){
  case 'ride':{
  const dest=v,plate=act.plate;
  pay({title:'Auto to '+stops[dest].name,item:'auto ride, Auto stand to '+stops[dest].name,price:60,vendor:'auto RJ 14 '+plate,sub:'Fare',supports:L.whereSupports(dest),
-  then:()=>{g.ride=true;aim(dest);g.path=[...g.guide];g.clock+=4;tone(91,156,1.8,.045,0,'triangle');toast('Off to '+stops[dest].name+'.')}});break}
+  then:()=>{moment('ride','You were in an auto to '+stops[dest].name+'.');g.ride=true;aim(dest);g.path=[...g.guide];g.clock+=4;tone(91,156,1.8,.045,0,'triangle');toast('Off to '+stops[dest].name+'.')}});break}
  case 'gift':{const k=v;pay({title:L.GIFTS[k],item:L.GIFTS[k].toLowerCase(),price:giftPrices[k],vendor:'a Johari Bazaar stall',sub:'Johari Bazaar',supports:L.whereSupports('market'),
-  then:()=>{g.gift=k;L.complete(g.run,'gift');happy();toast('Wrapped for Ma.');aim(nextGoal());logDay()}});break}
+  then:()=>{g.gift=k;L.complete(g.run,'gift');moment('gift','You were buying '+giftName(k)+' for her in Johari Bazaar.');happy();toast('Wrapped for Ma.');aim(nextGoal());logDay()}});break}
  case 'wire':
  if(act.seq[act.idx]!==v){if(act.encounter){resolveEncounter(false);break}closeCard();silence();break}
  btn.classList.add('chosen');tone(451+120*act.idx,490+120*act.idx,.18);act.idx++;$('feedback').textContent='';
@@ -881,7 +991,7 @@ document.addEventListener('click',e=>{
 $('hint').onclick=()=>{if(mode==='intro')reply();else if(!act)interact()};
 function key(k){
  if(mode==='home'){if(k==='Enter')begin('daily');return}
- if(mode==='ending'){if(k===' '||k==='Enter'){if($('toBoard'))board();else if($('toDrafts'))rewind();else if(replay)replay.t=12}return}
+ if(mode==='ending'){if(k===' '||k==='Enter'){if($('toBoard'))board();else if($('toDrafts'))rewind();else if(replay)skipDrafts();else if(hush&&hush.t>1)finishRewind()}return}
  if(k==='Escape'){if(act&&!act.rush&&!paused)closeCard();else pause();return}
  if(paused)return;
  if(k===' '){reply();return}
@@ -914,7 +1024,8 @@ function finish(result){
  endDay(result)
 }
 function endDay(result){
- mode='ending';held.clear();act=null;g.result=result;g.missed=result==='train';replay=null;page('ending');
+ g.result=result;if(!g.drafts.some(d=>d.trigger==='home'))moment('home',finalDoing());
+ mode='ending';held.clear();act=null;g.missed=result==='train';replay=null;hush=null;clearTimeout(boardTimer);page('ending');$('ending').className='page';
  const sent=g.battery>=1,won=result==='won';
  g.lastWords=won?'On the train, Ma. ♥':result==='train'?'Ma, I missed it. Can we work out a way home?':'Ma, I can explain.';
  if(sent)g.messages.push({me:true,time:fmt(g.clock),text:g.lastWords});
@@ -932,7 +1043,7 @@ function endDay(result){
 }
 // Ma's kitchen corkboard. Red strings run from each clue to the guess it caused, straight from this run's log.
 function board(){
- replay=null;const r=g.run,links=[],keys=new Set();
+ replay=null;hush=null;$('ending').className='page';const r=g.run,links=[],keys=new Set();
  for(const e of r.log){if(!e.clueId)continue;const id=e.clueId+'>'+e.key+'>'+e.result;if(keys.has(id))continue;keys.add(id);links.push({from:e.clueId,to:e.key,kind:e.result})}
  const caught=(r.contradictions||[]).map(x=>({c:x.ids.find(i=>i[0]==='c'),m:x.ids.find(i=>i[0]==='m')})).filter(x=>x.c&&x.m);
  const said=[...new Set(caught.map(x=>x.m))].map(id=>g.messages.find(m=>m.id===id)?.text).filter(Boolean).slice(0,2);
@@ -943,8 +1054,10 @@ function board(){
  const boxes=Object.keys(L.SECRETS).map(s=>'<div class="bRow"><h4>'+L.SECRETS[s].short+(r.busted.includes(s)?' <em>busted</em>':'')+'</h4>'+L.SLOTS.map(k=>{const b=r.boxes[s+'.'+k];return '<div class="pin nb '+b.state+'" data-pin="'+s+'.'+k+'"><span>'+k+'</span><b>'+(b.state==='unknown'?'?':esc(L.label(b.value)))+'</b>'+(b.confessed?'<i>confessed</i>':b.state==='locked'?'<i>locked</i>':'')+'<small>Really: '+esc(L.label(r.truth[s][k]))+'</small></div>'}).join('')+'</div>').join('');
  const held=live.filter(l=>l.kind==='locked').length,snapped=live.filter(l=>l.kind==='wrong').length;
  const note=!live.length?'Ma never connected a single clue. Ghost of Jaipur behaviour.':held+' string'+(held===1?'':'s')+' locked a box, '+(live.length-held-snapped)+' left her suspicious'+(snapped?', and '+snapped+' snapped on a wrong guess':'')+'.';
- $('ending').innerHTML='<div class="kitchen"><div class="edition">'+icon('book')+'Ma’s kitchen &nbsp; · &nbsp; later that night</div><h2>How Ma pieced it together</h2><div class="cork" id="cork"><div class="clueCol">'+(shown.length?shown.map((c,i)=>'<div class="pin clue'+(c.removed?' gone':'')+'" data-pin="'+c.id+'" style="--tilt:'+((i%3)-1)*.7+'deg"><b>'+c.id+' · '+esc(c.source)+'</b><span>'+esc(c.text)+'</span><small>'+fmt(c.at)+(c.removed?' · forgotten':'')+'</small></div>').join(''):'<div class="pin clue"><b>No clues</b><span>You left nothing behind.</span></div>')+'</div><div class="boxCol">'+boxes+(said.length?'<div class="pin said" data-pin="said"><b>What you told her</b>'+said.map(t=>'<span>“'+esc(t)+'”</span>').join('')+'</div>':'')+'</div><svg id="strings"></svg></div><p class="boardNote">'+note+'</p><button class="wide" id="toDrafts" data-action="rewind">'+icon('rewind')+'Read what she typed and deleted</button></div>';
- requestAnimationFrame(()=>drawStrings(live))
+ $('ending').innerHTML='<div class="kitchen"><div class="edition">'+icon('book')+'Ma’s kitchen &nbsp; · &nbsp; later that night</div><h2>How Ma pieced it together</h2><div class="cork" id="cork"><div class="clueCol">'+(shown.length?shown.map((c,i)=>'<div class="pin clue'+(c.removed?' gone':'')+'" data-pin="'+c.id+'" style="--tilt:'+((i%3)-1)*.7+'deg"><b>'+c.id+' · '+esc(c.source)+'</b><span>'+esc(c.text)+'</span><small>'+fmt(c.at)+(c.removed?' · forgotten':'')+'</small></div>').join(''):'<div class="pin clue"><b>No clues</b><span>You left nothing behind.</span></div>')+'</div><div class="boxCol">'+boxes+(said.length?'<div class="pin said" data-pin="said"><b>What you told her</b>'+said.map(t=>'<span>“'+esc(t)+'”</span>').join('')+'</div>':'')+'</div><svg id="strings"></svg></div><p class="boardNote">'+note+'</p><button class="wide" id="toDrafts" data-action="rewind">'+icon('rewind')+'Her phone, that night ›</button></div>';
+ requestAnimationFrame(()=>drawStrings(live));
+ // The corkboard is the short part: on the first visit it moves on by itself.
+ clearTimeout(boardTimer);if(!g.boardSeen){g.boardSeen=true;const owner=g;boardTimer=setTimeout(()=>{if(g===owner&&mode==='ending'&&$('toDrafts'))rewind()},Math.min(10000,4800+live.length*400))}
 }
 function drawStrings(links){
  const cork=$('cork'),svg=$('strings');if(!cork||!svg)return;
@@ -954,8 +1067,8 @@ function drawStrings(links){
  links.forEach((l,i)=>{
   const a=at(l.from,0),b=at(l.to,1);if(!a||!b)return;
   const sag=Math.min(60,Math.abs(b.x-a.x)*.18+18),d='M'+a.x+' '+a.y+' Q'+(a.x+b.x)/2+' '+(Math.max(a.y,b.y)+sag)+' '+b.x+' '+b.y;
-  html+='<path class="str '+l.kind+'" d="'+d+'" pathLength="1" style="animation-delay:'+(.4+i*.75)+'s"/><circle class="tack" cx="'+a.x+'" cy="'+a.y+'" r="4" style="animation-delay:'+(.4+i*.75)+'s"/><circle class="tack" cx="'+b.x+'" cy="'+b.y+'" r="4" style="animation-delay:'+(.9+i*.75)+'s"/>';
-  setTimeout(()=>{if(g===owner&&mode==='ending'&&$('strings'))tone(l.kind==='wrong'?180:l.kind==='locked'?330:260,l.kind==='wrong'?90:300,.4,.05,0,'triangle')},400+i*750)
+  html+='<path class="str '+l.kind+'" d="'+d+'" pathLength="1" style="animation-delay:'+(.3+i*.4)+'s"/><circle class="tack" cx="'+a.x+'" cy="'+a.y+'" r="4" style="animation-delay:'+(.3+i*.4)+'s"/><circle class="tack" cx="'+b.x+'" cy="'+b.y+'" r="4" style="animation-delay:'+(.6+i*.4)+'s"/>';
+  setTimeout(()=>{if(g===owner&&mode==='ending'&&$('strings'))tone(l.kind==='wrong'?180:l.kind==='locked'?330:260,l.kind==='wrong'?90:300,.4,.05,0,'triangle')},300+i*400)
  });
  svg.innerHTML=html
 }
@@ -967,42 +1080,77 @@ function copyResult(btn){
  btn.textContent=ok?'Copied. No spoilers inside.':'Your result is below';
  if(!$('resultText'))btn.insertAdjacentHTML('afterend','<pre id="resultText" class="resultText">'+esc(text)+'</pre>')
 }
+// Ma's phone in the dark kitchen. Every draft types, waits, erases and leaves a trace above what she really sent.
 function rewind(){
- const m=g.memories,high=g.silence>25||g.run.worry>50;
- const first=m[0]||{kind:'maze',time:'10:02 AM',last:g.firstReply,lastTime:'10:02 AM',text:'I walked beside your window until the platform ran out.'};
- const inner=m.slice(1,-1);
- const middle=inner.find(v=>v.generated&&v.unread>0)||inner.find(v=>v.generated)||inner.find(v=>v.unread>0)||inner[Math.floor(inner.length/2)]||first;
- const late=m.at(-1)||first;
- const scenes=[{...first},{...middle},{...late}];
- if(!first.generated)scenes[0].text='I walked beside your window until the platform ran out.';
- if(!middle.generated||middle===first)scenes[1].text=high?'I know you’re busy. Just send me a dot.':middle!==first?middle.text:'I made two cups of tea again. Yours is still here.';
- if(g.missed||!late.generated||late===middle)scenes[2].text=g.missed?'My first trip alone, I missed mine too.':g.shared?'I zoomed in on your photo, hoping to see you in a reflection.':high?'I didn’t want my fear to be the reason you came home early.':'I used to hold your hand to cross the street. Today I let you go.';
- if(middle===first)scenes[1].kind='pigeon';if(late===middle)scenes[2].kind='wrongtrain';
- replay={i:0,t:0,scenes};showDraft()
+ clearTimeout(boardTimer);hush=null;
+ const list=draftList(),n=list.length,last={trigger:'final',final:true,at:g.life,time:fmt(Math.min(g.clock,L.TRAIN)),words:lastDraft(),sent:'Khana garam hai. Come home.',doing:finalDoing()};
+ // Slow at first, faster and faster through the day so the traces pile up, then the last one slowly.
+ const m=Math.max(0,n-2),a=m?Math.min(3.2,13.6/(m*.75)):0;
+ list.forEach((d,i)=>{d.dur=i<2?4.2:a*(1-.5*(i-2)/Math.max(1,m-1))});
+ const seen=g.messages.filter(x=>x.me).at(-1)?.time||fmt(g.clock);
+ replay={list:[...list,last],i:0,t:0,n:-1,beat:0};
+ $('ending').className='page dark';
+ $('ending').innerHTML='<div class="maWrap"><div class="edition">Ma’s kitchen &nbsp; · &nbsp; her phone</div><div class="maPhone"><div class="contact"><span class="avatar girl" id="smallGirl"></span><div><h3>Beta</h3><small>last seen today at '+esc(seen)+'</small></div></div><div class="maBody"><div class="dream" id="dream"></div><div class="maThread" id="maThread"><span class="daytag">Today · what she typed and deleted</span></div></div><div class="maCompose"><p id="compose"></p></div></div><button class="quiet skip" data-action="skip">Skip ›</button></div>';
+ $('smallGirl').style.backgroundImage=bg('girl');
+ tone(196,196,3.2,.018);tone(247,246,3.2,.012,.4);startDraft()
 }
-function showDraft(){
- const r=replay.scenes[replay.i];
- $('ending').innerHTML='<div class="endbox"><div class="rewindPhone"><div class="contact"><span class="avatar girl" id="smallGirl"></span><div><h3>Mum’s phone</h3><small>Her side of today &nbsp; · &nbsp; '+(replay.i+1)+' / 3</small></div></div><div class="replayThread"><span class="daytag">'+r.time+' · What she imagined</span><img class="memory" src="'+asset(r.kind)+'" alt="One of Mum’s daydreams"><div class="bubble">'+esc(r.last||'Reached, Ma!')+'<time>'+esc(r.lastTime||r.time)+'</time></div><div class="draft"><small id="typedStatus">Typing…</small><p id="typed"></p></div></div><div class="line"><i id="progress"></i></div></div><button class="quiet" data-action="continue">Next memory ›</button></div>';
- $('smallGirl').style.backgroundImage=bg('girl');tone([329,294,261][replay.i],220,1.65,.044);tone(392,390,2.8,.028,.29)
+function startDraft(){
+ const d=replay.list[replay.i],dream=$('dream');replay.t=0;replay.n=-1;
+ if(dream){if(d.pic){dream.style.backgroundImage=bg(d.pic);dream.classList.add('on')}else dream.classList.remove('on')}
+}
+function traceRow(d){
+ const th=$('maThread');if(!th)return;
+ th.insertAdjacentHTML('beforeend','<div class="ghost'+(d.final?' last':'')+'"><span>'+esc(d.words)+'</span><small>Deleted · '+esc(d.time)+'</small></div>');
+ th.scrollTop=th.scrollHeight;tone(220,196,.5,.016)
+}
+function sentRow(d){
+ const th=$('maThread');if(!th)return;
+ th.insertAdjacentHTML('beforeend','<div class="sentRow'+(d.final?' last':'')+'"><em>'+esc(d.time)+'. '+esc(d.doing)+'</em><div class="bubble me">'+esc(d.sent)+'<time>'+esc(d.time)+' ✓✓</time></div></div>');
+ th.scrollTop=th.scrollHeight;tone(660,880,.12,.014)
 }
 function typeTime(dt){
- if(!replay)return;replay.t+=dt;
- const t=replay.t,r=replay.scenes[replay.i],txt=Array.from(r.text);
- const speed=Math.min(4.4,txt.length*.053),hold=speed+2.65,finish=hold+2.2;
- const n=Math.floor(txt.length*clamp(Math.min((t-.52)/speed,1-(t-hold)/1.46),0,1));
- if(replay.n!==n){if(n&&n%4===0)tone(t>hold?225:510,178,.047,.009);
- $('typed').textContent=txt.slice(0,n).join('');replay.n=n}
- $('typedStatus').textContent=t>hold+1.42?'Deleted · Never sent':t>hold?'Erasing…':t>speed+.52?'Unsent':'Typing…';
- $('progress').style.width=100*clamp(t/finish,0,1)+'%';
- if(t>=finish){replay.i++;replay.t=0;if(replay.i<3)showDraft();else finishRewind()}
+ if(hush){hush.t+=dt;if(hush.t>=8.6)finishRewind();return}
+ if(!replay)return;
+ const R=replay,d=R.list[R.i],box=$('compose');if(!d||!box)return;
+ R.t+=dt;const t=R.t,txt=Array.from(d.words);
+ // A faint heartbeat while she waits through a silence.
+ if(['silence','dead','missed'].includes(d.trigger)&&t>=R.beat){tone(62,42,.16,.032,0,'triangle');tone(56,38,.14,.022,.17,'triangle');R.beat=t+.9}
+ let n,typeEnd,holdEnd,eraseEnd,end;
+ if(d.final){typeEnd=clamp(txt.length*.048,2.4,4.2);holdEnd=typeEnd+3.2;eraseEnd=holdEnd+2;end=eraseEnd+.7+1.1+1.8}
+ else{typeEnd=d.dur*.45;holdEnd=d.dur*.62;eraseEnd=d.dur*.76;end=d.dur}
+ if(t<typeEnd)n=Math.ceil(txt.length*t/typeEnd);else if(t<holdEnd)n=txt.length;else n=Math.max(0,Math.floor(txt.length*(1-(t-holdEnd)/(eraseEnd-holdEnd))));
+ let shown=txt.slice(0,n).join('');
+ if(d.final&&t>=eraseEnd+.7){const s=Array.from(d.sent),k=Math.min(s.length,Math.ceil(s.length*(t-eraseEnd-.7)/1.1));shown=t>=eraseEnd+1.8?'':s.slice(0,k).join('')}
+ if(shown!==R.shown){if(R.shown!==undefined&&shown.length%3===0)tone(t<holdEnd?1180:420,t<holdEnd?1140:330,.025,.006);box.textContent=shown;R.shown=shown}
+ box.parentNode.classList.toggle('waiting',d.final&&t>=typeEnd&&t<holdEnd);
+ if(t>=eraseEnd&&!R.traced){R.traced=true;traceRow(d);if(!d.final)sentRow(d)}
+ if(d.final&&t>=eraseEnd+1.8&&!R.sent){R.sent=true;sentRow(d);tone(392,392,1.4,.03);tone(494,490,1.6,.024,.2)}
+ if(t>=end){R.traced=R.sent=false;R.i++;if(R.i>=R.list.length)quietScreen();else startDraft()}
 }
+// Skip: the first press lays every trace down at once and goes to the last draft, the second goes on.
+function skipDrafts(){
+ const R=replay;if(!R)return;
+ const fin=R.list.length-1;if(R.i>=fin)return quietScreen();
+ for(let i=R.i;i<fin;i++){if(i>R.i||!R.traced){traceRow(R.list[i]);sentRow(R.list[i])}}
+ R.traced=false;R.i=fin;startDraft()
+}
+// The quiet: only the kitchen, her last message, Ma's reply and the gift. No score.
+function quietScreen(){
+ replay=null;
+ const r=g.run,mine=g.messages.filter(m=>m.me).at(-1),said=g.sent?g.lastWords:'(From a borrowed phone) Ma, it is me.',G=L.GIFTS;
+ const gift=!g.gift?(g.result==='train'?'“Forget gifts. Just come home.”':'“You came home. That is my gift.”'):g.result==='train'?'“Bring the '+G[g.gift].replace(/^Box/,'box').toLowerCase()+' when you come. Bring yourself first.”':g.giftRight?'“'+G[g.gift]+'? How did you know?”':'“'+G[g.gift]+'? I wanted '+giftName(r.gift)+'. But you remembered me. Come, eat.”';
+ $('ending').className='page hushed';
+ $('ending').innerHTML='<button class="hush" data-action="hush" aria-label="Continue"><span class="hushMsg her">'+esc(said)+'<time>'+esc(mine?.time||fmt(g.clock))+'</time></span><span class="hushMsg ma">Khana garam hai. Come home.<time>'+esc(fmt(Math.min(g.clock,L.TRAIN)))+'</time></span><span class="giftSay">'+esc(gift)+'</span></button>';
+ hush={t:0};tone(330,330,2.4,.016);tone(415,412,2.4,.012,1.4)
+}
+// Only now the numbers, on their own screen.
 function finishRewind(){
- replay=null;const won=g.result==='won',sc=g.sc,r=g.run,gift=g.gift&&L.GIFTS[g.gift];
- const reply=won?(g.giftRight?'“Good. I’ve kept your roti warm. And beta... how did you know?”':'“Good. I’ve kept your roti warm.”'):g.giftRight?'“We will talk at home.” She is already wearing your gift. The talk will be short.':g.result==='train'?'“Stay near the ticket counter, beta. We’ll figure it out together.”':'“We will talk at home.”';
- const giftLine=!gift?'No gift. “Just you coming home is enough.” It is not.':g.giftRight?gift+': “How did you know?” She hugs it. +400':gift+': “Beta, what is this?” She wanted '+L.GIFTS[r.gift].toLowerCase()+'.';
+ replay=null;hush=null;clearTimeout(boardTimer);$('ending').className='page';
+ const sc=g.sc,r=g.run,gift=g.gift&&L.GIFTS[g.gift],title=endings[g.result][1];
+ const giftLine=!gift?'No gift for Ma':g.giftRight?gift+' · the one she wanted · +400':gift+' · she wanted '+giftName(r.gift);
  const mins=Math.floor(g.runSeconds/60)+':'+String(g.runSeconds%60).padStart(2,'0');
- $('ending').innerHTML='<div class="endbox final"><div class="edition">Home &nbsp; · &nbsp; '+(won?'7:40 PM':'A little later')+'</div><h2>'+(g.sent?'“'+esc(g.lastWords)+'”':'A call from a borrowed phone.')+'</h2><p>'+reply+'</p><div class="giftLine'+(g.giftRight?' right':'')+'">'+icon('gift')+'<span>'+giftLine+'</span></div><div class="scoreCard"><div><small>Score</small><b>'+sc.total+'</b></div><div><small>Rank</small><b>'+sc.rank+'</b></div><div><small>Best</small><b>'+g.best+(g.newBest?' ★':'')+'</b></div>'+(r.mode==='daily'?'<div><small>Daily streak</small><b>'+(g.streak?.count||0)+'</b></div>':'')+'</div><small class="runMeta">'+(r.mode==='daily'?'Daily Case '+r.seed:'Free Play')+' · run time '+mins+' · '+L.lockedCount(r)+' of 9 boxes locked</small>'+wide('copy','Copy my result')+wide('restart','Play again')+'<button class="quiet" data-action="board">Back to the corkboard</button><button class="quiet" data-action="home">Back to the station</button></div>';
- tone(392,392,1.6,.045);tone(494,490,1.7,.035,.24);tone(587,587,2,.04,.52)
+ $('ending').innerHTML='<div class="endbox final"><div class="edition">'+(r.mode==='daily'?'Daily Case '+r.seed:'Free Play')+'</div><h2>'+title+'</h2><div class="scoreCard"><div><small>Score</small><b>'+sc.total+'</b></div><div><small>Rank</small><b>'+sc.rank+'</b></div><div><small>Best</small><b>'+g.best+(g.newBest?' ★':'')+'</b></div>'+(r.mode==='daily'?'<div><small>Daily streak</small><b>'+(g.streak?.count||0)+'</b></div>':'')+'</div><div class="giftLine'+(g.giftRight?' right':'')+'">'+icon('gift')+'<span>'+esc(giftLine)+'</span></div><small class="runMeta">Run time '+mins+' · '+L.lockedCount(r)+' of 9 boxes locked</small>'+wide('copy','Copy my result')+wide('restart','Play again')+'<button class="quiet" data-action="rewind">Read her drafts again</button><button class="quiet" data-action="board">Back to the corkboard</button><button class="quiet" data-action="home">Back to the station</button></div>';
+ tone(392,392,1.6,.04);tone(494,490,1.7,.03,.24);tone(587,587,2,.035,.52)
 }
 function live(dt){
  g.life+=dt;g.clock+=dt*CLOCK_RATE;
@@ -1014,6 +1162,8 @@ function live(dt){
  if(!papa&&g.life>=g.nextHint&&g.run.hintsGiven.length<3&&!g.thinking)giveHint();
  }
  if(g.wantPhoto&&g.life>g.wantPhoto){g.wantPhoto=0;bump(10);person('No photo? Hmm. Noted.')}
+ // A long silence leaves a draft, and a longer one another.
+ if(g.unread){const q=g.life-g.since,n=g.quiet?.since===g.since?g.quiet.n:0;if(n<2&&q>14+n*16){g.quiet={since:g.since,n:n+1};moment('silence')}}
  if(!papa&&(g.unread||g.battery===0||g.life<g.silentUntil))bump(dt*(g.battery===0?1.6:.9+Math.min(g.unread,4)*.22));
  if(mode!=='city')return;
  if(g.call){
@@ -1027,6 +1177,8 @@ function live(dt){
   if(dist(g,spot)>70||g.ride){g.waiting=false;toast('You stopped waiting.')}
   else if(!act&&!g.call){g.clock+=dt*CLOCK_RATE*2;if(g.clock>=L.SUNSET){g.waiting=false;secretGame('sunset')}}
  }
+ if(!g.dusk&&g.clock>=L.SUNSET){g.dusk=true;moment('sunset')}
+ if(!g.homeward&&L.canBoard(g.run)){g.homeward=true;moment('home','You were heading back to Jaipur Junction for the 7:40.')}
  const sn=g.surprised||0;
  if(!act&&!g.call&&!g.ride&&sn<g.run.surprises.length&&g.clock>=SURPRISE_AT[sn])surprise(g.run.surprises[sn]);
  if(g.run.worry>29&&g.life>=beat){
@@ -1053,7 +1205,7 @@ function frame(now){
  if(mode==='intro'||mode==='city'){
  resize();if(mode==='intro'){
  g.intro+=dt;station();
- if(!g.arrived&&g.intro>=4.82){g.arrived=true;person('Reached?')}
+ if(!g.arrived&&g.intro>=4.82){g.arrived=true;moment('arrival');person('Reached?')}
  if(g.intro>g.exitTime+3.05)leaveStation()
  }else{live(dt);if(mode==='city')city()}
  if(mode!=='ending'&&(!g.hudAt||now-g.hudAt>85)){updateHud();g.hudAt=now}

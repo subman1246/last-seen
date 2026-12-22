@@ -176,13 +176,13 @@ function valueOk(secret,slot,value){
 }
 const str=(v,n)=>typeof v==='string'?v.replace(/[\x00-\x1f<>]/g,' ').replace(/\s*[\u2014\u2013]\s*/g,', ').replace(/\s+/g,' ').trim().slice(0,n):'';
 const idOk=v=>typeof v==='string'&&/^[ckm]\d{1,3}$/.test(v);
-function mumView(run,{event='reply',clock=START,chat=[],memory=''}={}){
+function mumView(run,{event='reply',clock=START,chat=[],memory='',moment=''}={}){
  return {event,time:fmt(clock),worry:Math.round(run.worry),
   clues:run.clues.filter(c=>c.visible).slice(-20).map(({id,time,source,text,supports})=>({id,time,source,text,supports})),
   chat:chat.slice(-10).map(m=>({id:m.id,from:m.me?'daughter':'ma',time:m.time,text:String(m.text).slice(0,160)})),
   claims:run.claims.slice(-8).map(({id,msg,time,text,secret,slot,value,denies})=>({id,msg,time,text,secret,slot,value,denies})),
   notebook:Object.fromEntries(BOXES.map(k=>{const b=run.boxes[k];return [k,{state:b.state,value:b.value||null,clueId:b.clueId||null,confidence:b.confidence||0,ruledOut:b.ruledOut.slice()}]})),
-  hints:run.hintsGiven.slice(0,3),memory:String(memory||'').slice(0,140)}
+  hints:run.hintsGiven.slice(0,3),memory:String(memory||'').slice(0,140),moment:String(moment||'').slice(0,80)}
 }
 // The server accepts only a bounded, well-formed view. Anything else is dropped.
 function cleanView(v){
@@ -198,7 +198,7 @@ function cleanView(v){
   if(!valueOk(s,k,notebook[key].value))notebook[key].value=null
  }
  return {event:v.event,time:str(v.time,9),worry:clamp(Math.round(Number(v.worry)||0),0,100),clues,chat,claims,notebook,
-  hints:(Array.isArray(v.hints)?v.hints:[]).slice(0,3).map(h=>str(h,120)).filter(Boolean),memory:str(v.memory,140)}
+  hints:(Array.isArray(v.hints)?v.hints:[]).slice(0,3).map(h=>str(h,120)).filter(Boolean),memory:str(v.memory,140),moment:str(v.moment,80)}
 }
 function cleanClaim(k,id,msg){
  const text=str(k?.text,120);if(!text)return null;

@@ -161,3 +161,33 @@ kbd{font:600 .88cqw var(--sans);background:#184d4d;border:1px solid #c8ba8c7a;bo
 .scoreCard{display:flex;gap:1.6cqw;margin-top:1.6cqh;color:#fff1d5}.scoreCard div{display:flex;flex-direction:column;align-items:center}.scoreCard small{font-size:.7cqw;text-transform:uppercase;letter-spacing:.08em;color:#ffdfb5}.scoreCard b{font:normal 1.9cqw var(--serif);color:#ffc05e}
 .runMeta{margin-top:.8cqh;color:#ffdfb5cc;font-size:.78cqw}
 .resultText{margin:.8cqh 0 0;padding:.6cqh .8cqw;background:#00000055;border-radius:.4cqw;color:#fff1d5;font:600 .85cqw/1.4 var(--sans);text-align:left;white-space:pre-wrap;user-select:all}
+/* Ma's phone in the dark kitchen */
+#ending.dark:before{background:radial-gradient(ellipse at 50% 45%,#1a0f08e0,#050302f8 72%)}
+#ending.hushed:before{background:linear-gradient(90deg,transparent 34%,#05030280 58%,#050302d0)}
+.maWrap{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.2cqh}
+.maWrap>.edition{color:#e9c89a;opacity:.75}
+.maPhone{width:31cqw;height:84cqh;display:flex;flex-direction:column;background:var(--deep);border-radius:1.9cqw;border:2px solid #6b5233;box-shadow:0 0 70px #ffb35a26,0 14px 50px #000c;overflow:hidden;text-align:left}
+.maPhone .contact{padding:1.3cqh 1cqw;flex:none}
+.maBody{position:relative;flex:1;min-height:0;background:#f1e2c4}
+.dream{position:absolute;inset:0;background-size:cover;background-position:center;opacity:0;transition:opacity 1.2s ease}.dream.on{opacity:.3}
+.maThread{position:absolute;inset:0;overflow-y:auto;scroll-behavior:smooth;scrollbar-width:thin;padding:1cqh 1cqw 2cqh;color:var(--ink)}
+.ghost{display:block;margin:1.2cqh 0 .2cqh auto;width:fit-content;max-width:86%;padding:.7cqh .8cqw;border:1px dashed #8d5f3f;border-radius:.84cqw .18cqw .84cqw .84cqw;color:#6e3f26;opacity:.5;font:italic 1.02cqw/1.3 var(--serif);animation:ghostIn .9s ease-out}
+.ghost small{display:block;font:600 .68cqw var(--sans);letter-spacing:.06em;text-transform:uppercase;margin-top:.35em;text-align:right;font-style:normal}
+.ghost.last{opacity:.68;border-color:#6e3f26}
+@keyframes ghostIn{from{opacity:.95}}
+.sentRow{display:flex;align-items:flex-end;gap:.8cqw;margin-bottom:.4cqh;animation:pop .4s ease-out}
+.sentRow em{flex:1;font:italic .8cqw/1.3 var(--sans);color:#5d4a35;padding-bottom:.9cqh}
+.sentRow .bubble{flex:none;max-width:50%;margin:.3cqh 0}
+.sentRow.last .bubble{box-shadow:0 0 0 2px #ffc46c}
+.maCompose{flex:none;background:var(--deep);padding:1.1cqh 1cqw}
+.maCompose p{min-height:5.2cqh;background:#fffaf0;border-radius:1.2cqw;padding:.9cqh 1cqw;font:1.05cqw/1.3 var(--sans);color:#1b3531;transition:box-shadow .4s}
+.maCompose p:after{content:'';display:inline-block;width:1px;height:1em;vertical-align:middle;background:#1b3531;margin-left:1px;animation:blink .85s step-end infinite}
+.maCompose.waiting p{box-shadow:0 0 0 2px #ffc46c88}
+.maWrap .skip{position:absolute;right:4%;bottom:4%;margin:0;color:#e9d6b5;text-decoration:underline;text-underline-offset:.28em;font-size:1cqw}
+.hush{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:1.6cqh;padding:0 6% 0 56%;background:none;border:0;cursor:pointer;text-align:left;color:inherit;font:inherit}
+.hushMsg{display:block;max-width:100%;padding:1.1cqh 1cqw;border-radius:.9cqw;font:1.3cqw/1.35 var(--sans);opacity:0;animation:hushIn 1.2s ease-out forwards;box-shadow:0 6px 20px #0006}
+.hushMsg time{display:block;font-size:.72cqw;opacity:.6;margin-top:.3em;text-align:right}
+.hushMsg.her{align-self:flex-start;background:#fffaf0;color:#1b3531;animation-delay:.4s}
+.hushMsg.ma{background:#dff3d8;color:#16352c;animation-delay:1.8s}
+.giftSay{display:block;align-self:stretch;margin-top:3cqh;font:italic 1.6cqw/1.4 var(--serif);color:#ffe6bf;text-shadow:0 2px 8px #000;opacity:0;animation:hushIn 1.4s ease-out 3.4s forwards}
+@keyframes hushIn{from{opacity:0;transform:translateY(.8cqh)}to{opacity:1;transform:none}}
