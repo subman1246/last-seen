@@ -425,8 +425,12 @@ function talkEvent(event){
  };
  const [line,kind]=drafts[event],memo=note(line,kind);
  if(g.unread)g.silence=Math.max(g.silence,g.life-g.since);
- const instant={breakfast:'Did you find a good kachori?',ride:'Got there okay?',market:'What did you see at the market?',palace:'Are you heading back soon?'};
- if(!g.unread&&g.battery){person(instant[event]);g.nextText=g.life+22}
+ const instant={breakfast:'Had something to eat, beta?',ride:'Got there okay?',market:'Did you find anything nice?',palace:'Are you heading back soon?'};
+ if(!g.unread&&g.battery){
+  if(g.ai&&g.online&&!g.offline&&g.calls<8){
+   g.pending=instant[event];g.nextText=g.life+5
+  }else{person(g.pending||instant[event]);g.pending='';g.nextText=g.life+22}
+ }
  requestMum(event,memo)
 }
 async function requestMum(event,memo){
@@ -440,8 +444,8 @@ async function requestMum(event,memo){
  g.ai=true;g.provider=data.provider==='gemini'?'Gemini':'AI gateway';g.offline=false;
  if(index>=g.lastResponse){
  g.lastResponse=index;g.pending=data.message;
- if(!g.wish&&gems.includes(data.wish)&&!g.photos.has(data.wish))setWish(data.wish);
- if(event==='reply'&&!g.unread&&mode==='city')g.nextText=Math.min(g.nextText,g.life+4)
+ if(!g.wish&&!g.done.has('palace')&&gems.includes(data.wish)&&!g.photos.has(data.wish))setWish(data.wish);
+ if(!g.unread&&mode==='city')g.nextText=Math.min(g.nextText,g.life+(event==='arrival'?3:1.75))
  }
  if(memo){memo.text=data.draft;memo.kind=data.dream;memo.generated=true}
  }catch{if(g===owner&&index>=g.lastResponse)g.offline=true}
@@ -501,7 +505,7 @@ function interact(p){
  p=p||near();if(!p){go(g.aim);return}
  const id=p.id;
  if(id==='station'){
- if(!g.done.has('palace')){toast('Hawa Mahal first. The return train leaves at 7:40.');aim(next());return}
+ if(!g.done.has('palace')){go('palace');return}
  return headHome()
  }
  if(id==='charge'){g.deck=g.deck.filter(k=>k!=='charge');return openGame(id)}
@@ -522,16 +526,16 @@ function openGame(id){
  act.safe=side==='left'?'right':'left';tone(275,308,.27,.09);return
  }
  if(id==='chai'){
- card(id,'Just the right pour',scene('chai')+'<p>Press E when the line hits green. Don’t spill the chai!</p>'+bar(40,65)+wide('pour','Pour chai · ₹15 &nbsp; [E]'),'Chai stall · 10 min')
+ card(id,'Just the right pour',scene('chai')+'<p>Press E when the line hits green. Don’t spill the chai!</p>'+bar(40,65)+wide('pour','Pour chai · ₹15 &nbsp; [E]'),'Chai stall · 5 min')
  }else if(id==='breakfast'){
  const total=pick([35,45,50,55]),choices=[5,10,20,50];
- card(id,'The last kachori!',scene('breakfast')+'<p>The queue is moving. Pay exactly ₹'+total+' with the coins and notes below.</p><div class="plate" id="paid">₹0 / ₹'+total+'</div><div class="flex">'+choices.map(c=>'<button data-action="coin" data-v="'+c+'">₹'+c+'</button>').join('')+'</div><button class="quiet" data-action="resetCash">Start over</button>','Breakfast counter · 20 min');act.total=total;act.paid=0;
+ card(id,'The last kachori!',scene('breakfast')+'<p>The queue is moving. Pay exactly ₹'+total+' with the coins and notes below.</p><div class="plate" id="paid">₹0 / ₹'+total+'</div><div class="flex">'+choices.map(c=>'<button data-action="coin" data-v="'+c+'">₹'+c+'</button>').join('')+'</div><button class="quiet" data-action="resetCash">Start over</button>','Breakfast counter · 8 min');act.total=total;act.paid=0;
  }else if(id==='auto'){
  let plate=pick(['4831','7623','1386','8249']),plates=shuffle([plate,plate[0]+plate[2]+plate[1]+plate[3],plate.slice(0,2)+plate[3]+plate[2]]);
- card(id,'Which one is yours?',scene('rickshaw')+'<p>Your ride is leaving. Match <b>RJ 14 · '+plate+'</b>. Check the plate before you get in.</p><div class="flex">'+plates.map(n=>'<button data-action="plate" data-v="'+n+'"><span class="plate">'+n+'</span></button>').join('')+'</div>','Auto stand · ₹60 / 35 min');act.plate=plate;
+ card(id,'Which one is yours?',scene('rickshaw')+'<p>Your ride is leaving. Match <b>RJ 14 · '+plate+'</b>. Check the plate before you get in.</p><div class="flex">'+plates.map(n=>'<button data-action="plate" data-v="'+n+'"><span class="plate">'+n+'</span></button>').join('')+'</div>','Auto stand · ₹60 / 10 min');act.plate=plate;
  }else if(id==='market'){
  const budget=pick([55,65,70]),goods=[['Bangles',30],['Scarf',40],['Marigolds',15],['Jhumkas',25]];
- card(id,'Something for Ma',scene('mural')+'<p>The vendor is packing up. Pick two gifts worth exactly ₹'+budget+'. </p><div class="flex">'+goods.map(([n,c],i)=>'<button data-action="buy" data-v="'+i+'">'+n+'<br>₹'+c+'</button>').join('')+'</div><div id="bill">₹0 / ₹'+budget+'</div>','Johari Bazaar · 30 min');act.goods=goods;act.cart=[];act.budget=budget
+ card(id,'Something for Ma',scene('mural')+'<p>The vendor is packing up. Pick two gifts worth exactly ₹'+budget+'. </p><div class="flex">'+goods.map(([n,c],i)=>'<button data-action="buy" data-v="'+i+'">'+n+'<br>₹'+c+'</button>').join('')+'</div><div id="bill">₹0 / ₹'+budget+'</div>','Johari Bazaar · 8 min');act.goods=goods;act.cart=[];act.budget=budget
  }else if(id==='palace'){cameraGame(id)}
 }
 function cameraGame(id){
@@ -581,22 +585,22 @@ function action(a,v,btn){
  finishTask('scooter',0,0,'Clear of the scooter!');break;
  case 'pour':
  if(act.pos<40||act.pos>65){fail('Spilled a little! Try the green band.');break}
- finishTask('chai',15,10,'Perfect chai! Enjoy it while it’s hot.');break;
+ finishTask('chai',15,5,'Perfect chai! Enjoy it while it’s hot.');break;
  case 'coin':
  act.paid+=Number(v);tone(672,812,.1);
  if(act.paid>act.total){act.paid=0;fail('Too much. Start again.')}else $('feedback').textContent='';
  $('paid').textContent='₹'+act.paid+' / ₹'+act.total;
- if(act.paid===act.total)finishTask('breakfast',act.total,20,'Hot kachori, exact change!');break;
+ if(act.paid===act.total)finishTask('breakfast',act.total,8,'Hot kachori, exact change!');break;
  case 'resetCash':act.paid=0;$('paid').textContent='₹0 / ₹'+act.total;break;
  case 'plate':
  if(v!==act.plate){fail('Different plate. Look closely at all four digits.');btn.disabled=true;btn.style.opacity='.4';break}
- finishTask('auto',60,35,'Correct plate. Off to the bazaar!');break;
+ finishTask('auto',60,10,'Correct plate. Off to the bazaar!');break;
  case 'buy':{
  const idx=Number(v);act.cart=act.cart.includes(idx)?act.cart.filter(n=>n!==idx):[...act.cart.slice(-1),idx];
  all('[data-action="buy"]').forEach(b=>b.classList.toggle('chosen',act.cart.includes(+b.dataset.v)));
  const total=act.cart.reduce((a,i)=>a+act.goods[i][1],0);$('bill').textContent='₹'+total+' / ₹'+act.budget;
  $('feedback').textContent='';
- if(act.cart.length===2&&total===act.budget){g.gift=act.cart.map(n=>act.goods[n][0]).join(' and ');finishTask('market',total,30,'Wrapped for Ma.')}
+ if(act.cart.length===2&&total===act.budget){g.gift=act.cart.map(n=>act.goods[n][0]).join(' and ');finishTask('market',total,8,'Wrapped for Ma.')}
  else if(act.cart.length===2)fail('Pick another pair for exactly ₹'+act.budget+'.');break}
  case 'wire':
  if(act.seq[act.idx]!==v){act.idx=0;all('[data-action=wire]').forEach(b=>b.classList.remove('chosen'));fail('Try the sequence again.');break}

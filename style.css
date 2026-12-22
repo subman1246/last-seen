@@ -94,4 +94,3 @@ kbd{font:600 .88cqw var(--sans);background:#184d4d;border:1px solid #c8ba8c7a;bo
 @keyframes pulse{to{opacity:.68}}
 @keyframes zoom{from{transform:translateX(-6%) scale(.85)}to{transform:translateX(6%) scale(1)}}
 @media(prefers-reduced-motion:reduce){.rushCard,#rush.urgent i,.scooterLane img{animation:none}}
-
