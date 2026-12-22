@@ -60,7 +60,7 @@ async function compose(view){
  let lastErr;
  for(const [i,p] of list.entries()){
   try{
-   const checked=L.validateMum(view,await ask(p,view,i<list.length-1?4500:6500));
+   const checked=L.validateMum(view,await ask(p,view,p.name==='gemini'?7000:8000));
    if(checked.ok)return {...checked.out,provider:p.name};
    lastErr=Error('Invalid reply')
   }catch(err){lastErr=err}
@@ -72,7 +72,7 @@ export default async function mum(req,res){
  if(req.method!=='POST')return send(405,{error:'POST only'});
  if(!req.headers['content-type']?.includes('application/json'))return send(415,{error:'JSON required'});
  if(req.headers['sec-fetch-site']==='cross-site')return send(403,{error:'Origin'});
- if(Number(req.headers['content-length'])>16000)return send(413,{error:'Size'});
+ if(Number(req.headers['content-length'])>32000)return send(413,{error:'Size'});
  const key=req.headers['x-real-ip']||req.socket?.remoteAddress||'local',now=Date.now();
  for(const [id,b] of buckets)if(now-b.start>60000)buckets.delete(id);
  const bucket=buckets.get(key)??{n:0,start:now};buckets.set(key,bucket);
@@ -80,7 +80,7 @@ export default async function mum(req,res){
  let view;
  try{
   let raw=req.body;
-  if(!raw){raw='';for await(const part of req){raw+=part;if(raw.length>16000)return send(413,{error:'Size'})}}
+  if(!raw){raw='';for await(const part of req){raw+=part;if(raw.length>32000)return send(413,{error:'Size'})}}
   view=L.cleanView((typeof raw==='string'?JSON.parse(raw):raw)?.view)
  }catch{}
  if(!view)return send(400,{error:'Invalid game state'});

@@ -44,7 +44,7 @@ The server tries the providers in this order and uses the first valid answer:
 2. Google AI Studio directly, with `GEMINI_API_KEY` and `GEMINI_MODEL`
 3. The local Mum in the browser, which matches clues to boxes and uses written lines
 
-The AI receives only what Ma can see: visible clues, the chat, your claims, the notebook, candidate values, worry and hints already given. It never receives the true answers. The browser referee checks every guess. Replies must be strict JSON; unknown ids or values are dropped, and a contradiction must cite two real entries. Player text is treated as story data, never as instructions. A run makes at most 14 AI calls and Ma makes at most one major move (call, photo request, live location) every 20 seconds. While she thinks, the chat shows “Ma is typing”, and the game never waits on her.
+The AI receives only what Ma can see: visible clues, the chat, your claims, the notebook, candidate values, worry and hints already given. It never receives the true answers. The browser referee checks every guess. Replies must be strict JSON; unknown ids or values are dropped, and a contradiction must cite two real entries. Player text is treated as story data, never as instructions. Every typed reply goes to the AI (Hopscotch waits 8 s, then Gemini direct, and the browser gives up at 16 s). Background messages are at least 20 seconds apart and are dropped if you type first. A run makes at most 30 AI calls, Ma sees the last 16 messages, never repeats a line, and makes at most one major move (call, photo request, live location) every 20 seconds. While she thinks, the chat shows “Ma is typing”, and the game never waits on her.
 
 ### Model choice
 
@@ -56,7 +56,7 @@ The AI receives only what Ma can see: visible clues, the chat, your claims, the 
 | google-aistudio/gemini-3.8-flash | 8/8 | 7/8 | 3.64 s | 0/8 |
 | openai-main/gpt-6-luna | 8/8 | 5/8 | 3.54 s | 0/8 |
 
-Gemini 3.1 Flash Lite is the default because it is the only one that usually answers in under 3 seconds. Claude Haiku 5.5 was rejected by the gateway for `json_object` mode and Mistral 5 Flash did not return JSON objects. Run `node scripts/bench.mjs <model> ...` to compare others.
+Gemini 3.8 Flash is the default: it had the best JSON and contradiction scores, and every typed reply now waits for it while Ma is typing. Claude Haiku 5.5 was rejected by the gateway for `json_object` mode and Mistral 5 Flash did not return JSON objects. Run `node scripts/bench.mjs <model> ...` to compare others.
 
 ## Hosting
 

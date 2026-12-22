@@ -572,9 +572,11 @@ function leave(spec){const c=L.addClue(g.run,{...spec,at:g.clock});seen(c);retur
 // Runs fn after ms of real time, waiting out any pause, and only if the same run is still going.
 function later(fn,ms){const owner=g;setTimeout(function tick(){if(g!==owner||mode!=='city')return;if(paused)return setTimeout(tick,400);fn()},ms)}
 // Mum's brain. The AI sees only Mum's view; the local rules take over when it is slow, offline or out of calls.
-const AI_LIMIT=14;
+const AI_LIMIT=30;
 async function think(event){
  if(!g||mode!=='city'||act?.id==='train')return;
+ // She typed while Ma was still working on a background message: that one is out of date, so drop it.
+ if(g.thinking&&g.pendingReply&&g.asking&&g.asking.event!=='reply'){g.asking.ctrl.abort();g.asking=null;g.thinking=false}
  if(g.thinking||g.life<g.papaUntil){if(g.life>=g.papaUntil)g.again=g.again||event;return}
  // An unanswered message from her always makes this a reply, so its claims are read.
  event=g.pendingReply?'reply':event==='reply'?'idle':event;
@@ -584,15 +586,17 @@ async function think(event){
  const asked=g.drafts.findLast(d=>!d.text&&DRAFT_FELT[d.trigger]&&g.life-d.at<30)||null;
  const view=L.mumView(g.run,{event,clock:g.clock,chat:g.messages,memory:g.memory||'',moment:asked?DRAFT_FELT[asked.trigger]:''}),started=performance.now();
  let out=null,source='local';
- // Spread the 14 AI calls over the run; the local Mum answers in between.
- const gap=g.life-g.lastAI;
- if(location.protocol!=='file:'&&g.online&&g.calls<AI_LIMIT&&gap>=(event==='reply'?12:20)&&(event!=='idle'||g.calls<10)){
-  g.calls++;g.lastAI=g.life;
+ // Every typed reply goes to the AI. Background messages wait 20 s between calls and leave room for replies.
+ const gap=g.life-g.lastAI,me={event,ctrl:new AbortController()};
+ if(location.protocol!=='file:'&&g.online&&g.calls<AI_LIMIT&&(event==='reply'||(gap>=20&&g.calls<AI_LIMIT-10))){
+  g.calls++;g.lastAI=g.life;g.asking=me;
   try{
-   const r=await fetch('./api/mum',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({view}),signal:AbortSignal.timeout(9000)});
+   const r=await fetch('./api/mum',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({view}),signal:AbortSignal.any?AbortSignal.any([me.ctrl.signal,AbortSignal.timeout(16000)]):me.ctrl.signal});
    if(r.ok){const data=await r.json(),v=L.validateMum(view,data);if(v.ok){out=v.out;source=data.provider||'ai';g.ai=true;g.provider=source;g.fails=0}}
    else if([404,503].includes(r.status))g.online=false;
   }catch{}
+  if(me.ctrl.signal.aborted)return;
+  if(g.asking===me)g.asking=null;
   if(!out&&++g.fails>=2)g.online=false;
  }
  if(g!==owner)return;
@@ -612,6 +616,14 @@ function isLie(c){
  return false
 }
 const boxName=key=>{const [s,k]=key.split('.');return L.SECRETS[s].short+' · '+k};
+// Ma never sends the same line twice: a repeat becomes her local answer, or a plain question she has not asked yet.
+const SPARE_ASK=['Where are you now?','Have you eaten?','Who is with you?','Is your phone charged?','When are you leaving for the station?','Are you near people?'];
+function unrepeat(text,view){
+ const said=new Set(g.messages.filter(m=>!m.me).map(m=>plain(m.text)));
+ if(!said.has(plain(text)))return text;
+ const local=L.localMum(view).message;
+ return [local,...SPARE_ASK].find(t=>!said.has(plain(t)))||text
+}
 function applyMum(out,view,meta={}){
  const r=g.run,mine=g.messages.filter(m=>m.me).at(-1),fresh=[],then=view.event==='reply'&&g.replyDoing||undefined;
  if(view.event==='reply'&&mine){
@@ -642,7 +654,7 @@ function applyMum(out,view,meta={}){
  let move=out.move;
  if(L.MAJOR.includes(move)&&(g.life-g.lastMajor<20||g.call||act?.rush))move='text';
  if(L.MAJOR.includes(move))g.lastMajor=g.life;
- person(placeGuard(out.message));g.mood=out.mood;g.moodUntil=g.life+12;
+ person(unrepeat(placeGuard(out.message),view));g.mood=out.mood;g.moodUntil=g.life+12;
  if(move==='hint')later(giveHint,1300);
  if(move==='askPhoto'){g.wantPhoto=g.life+30;toast('Ma wants a photo. Send one from the camera.')}
  if(move==='call')later(()=>phoneCall(false),900);
