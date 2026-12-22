@@ -32,7 +32,7 @@ function icon(n){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+
 all('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
 const asset=n=>'assets/'+n+'.webp';
 const art={};
-const artList='cover girl platform train walk city evening calm worried angry relieved maze pigeon wrongtrain autos auto scooter uncle aunty books lake roof mural stepwell chai breakfast rickshaw palace'.split(' ');
+const artList='cover girl platform night train walk city evening calm worried angry relieved maze pigeon wrongtrain autos auto scooter uncle aunty books lake roof mural stepwell chai breakfast rickshaw palace'.split(' ');
 for(const name of artList){const img=new Image();img.src=asset(name);art[name]=img}
 const bg=n=>'url("'+asset(n)+'")';
 $('home').style.backgroundImage=bg('cover');$('ending').style.backgroundImage=bg('evening');document.querySelector('.girl').style.backgroundImage=bg('girl');
@@ -254,6 +254,80 @@ function station(){
  }
  birds(t);if(t>4.8)label(W*.83,H*.53,'Exit  ›',true,W*.021)
 }
+// A mirror of the morning arrival. Gameplay and the case clock stop while she boards.
+function beginDeparture(){
+ mode='departure';g.depart=0;g.asking?.ctrl.abort();clearTimeout(toastTimer);
+ $('play').classList.add('leaving');$('departure').hidden=false;$('departText').hidden=true;
+ $('departureInfo').textContent='7:40 PM · Platform '+g.ticket.pf+' · Coach '+g.ticket.coach;
+ page('play');resize();last=performance.now();drawDeparture(0);
+ tone(285,244,.82,.043);tone(431,383,.86,.029);tone(96,45,1.6,.052,0,'triangle')
+}
+function endDeparture(){
+ if(mode!=='departure')return;
+ $('play').classList.remove('leaving');$('departure').hidden=true;
+ mode='ending';page('ending');showEndCard()
+}
+function drawDeparture(dt){
+ const before=g.depart,t=g.depart+=dt;
+ if(t>=8.65)return endDeparture();
+ const progress=(a,b)=>clamp((t-a)/(b-a),0,1),ease=x=>x*x*(3-2*x),cross=at=>before<at&&t>=at;
+ const sw=Math.max(W,H*1672/941),sh=sw*941/1672;
+ // Preserve the lanterns, moon and platform edge on narrow displays.
+ picture(art.night.naturalWidth?'night':'platform',(W-sw)*.5,(H-sh)*.7,sw,sh);
+ const tw=H*1.54,th=tw/3,door=W*.475,top=H*.729-th;
+ const arrival=(W+tw*.52)*Math.pow(1-progress(0,1.8),2.4);
+ const away=(W+tw*2.24)*Math.pow(progress(5.52,8.16),1.85);
+ const trainX=door+arrival-away;
+ for(let i=0;i<3;i++){
+  const x=trainX+i*tw;
+  if(x-tw/2>W||x+tw/2<0)continue;
+  ctx.save();
+  picture('train',x-tw/2,top,tw,th);
+  // Reflections travel with the lit carriage windows.
+  ctx.globalCompositeOperation='screen';
+  for(const f of [-.43,-.32,-.17,-.11,.11,.17,.32,.43]){
+   const wx=x+tw*f;
+   const light=ctx.createRadialGradient(wx,H*.49,0,wx,H*.49,H*.096);
+   light.addColorStop(0,'#ffab414d');light.addColorStop(1,'#ff922500');
+   ctx.fillStyle=light;ctx.fillRect(wx-H*.10,H*.39,H*.2,H*.2)
+  }
+  ctx.restore();
+  const w=tw*.057,dh=th*.391,y=top+th*.31;
+  const shut=i?1:Math.max(1-ease(progress(1.35,1.86)),ease(progress(4.88,5.29)));
+  if(shut>0){
+   ctx.save();ctx.beginPath();ctx.rect(x-w/2,y,w*shut,dh);ctx.clip();
+   ctx.fillStyle='#194885';ctx.fillRect(x-w/2,y,w,dh);
+   ctx.fillStyle='#102545';ctx.fillRect(x-w*.34,y+dh*.10,w*.68,dh*.31);
+   ctx.fillStyle='#fcbd63';ctx.fillRect(x-w*.28,y+dh*.13,w*.56,dh*.24);
+   ctx.fillStyle='#e7bb74';ctx.fillRect(x+w*.30,y+dh*.5,w*.045,dh*.17);ctx.restore()
+  }
+  if(!i&&shut<1){
+   const spill=ctx.createLinearGradient(0,H*.59,0,H*.88);
+   spill.addColorStop(0,'rgba(255,181,71,'+(.44*(1-shut))+')');spill.addColorStop(1,'#ffad4300');
+   ctx.fillStyle=spill;ctx.beginPath();ctx.moveTo(x-w/2,H*.59);ctx.lineTo(x+w/2,H*.59);ctx.lineTo(x+w*1.5,H*.88);ctx.lineTo(x-w*1.5,H*.88);ctx.fill()
+  }
+ }
+ // Walk in from the same exit, turn her back, then plant each foot on a step.
+ if(t<4.86){
+  const walk=progress(.65,2.86),approach=progress(2.86,3.62),stairs=progress(3.62,4.52)*4;
+  const fraction=stairs%1,lift=Math.floor(stairs)+ease(fraction);
+  const x=door+(W*1.065-door)*(1-walk);
+  const y=H*(.842+.033*walk-.192*approach-.026*lift-.008*Math.sin(fraction*Math.PI));
+  const height=H*(.303-.074*approach-.008*lift);
+  ctx.save();ctx.globalAlpha=1-ease(progress(4.51,4.86));
+  if(t>4.38){ctx.beginPath();ctx.rect(door-tw*.033,top+th*.30,tw*.066,th*.49);ctx.clip()}
+  sprite(x,y,height,walk<1?'left':'up',walk<1?Math.floor(walk*15):Math.floor(approach*5+stairs));
+  ctx.restore()
+ }
+ if(cross(1.62))tone(190,65,.26,.034);
+ if(cross(5.12)){tone(124,44,.21,.06,0,'triangle');tone(369,326,.84,.037,.1);tone(493,446,.77,.02,.13)}
+ if(t>5.5&&t<8.1&&Math.floor((t-5.5)*6)!==Math.floor((before-5.5)*6))tone(88,40,.17,.055*(1-progress(7,8.2)),0,'triangle');
+ if(cross(5.52)&&g.sent){
+  $('departText').hidden=false;$('departText').textContent=g.lastWords;tone(490,790,.18,.033)
+ }
+ const fade=Math.max(1-progress(0,.34),progress(8.03,8.65));
+ if(fade>0){ctx.fillStyle='rgba(4,16,27,'+fade+')';ctx.fillRect(0,0,W,H)}
+}
 function trail(p,t,loop=true){
  let lengths=p.slice(1).map((a,i)=>dist(p[i],a)),sum=lengths.reduce((a,b)=>a+b,0),d=loop?t%sum:t;
  for(let i=0;i<lengths.length;i++){if(d<=lengths[i]){let a=p[i],b=p[i+1];return {x:a.x+(b.x-a.x)*d/lengths[i],y:a.y+(b.y-a.y)*d/lengths[i],flip:b.x<a.x}}d-=lengths[i]}return p[p.length-1]
@@ -306,7 +380,11 @@ function city(){
  sprite(g.x,g.y,ht,g.walk?g.dir:'down',g.walk?Math.floor(g.stride/11)%4:0);ctx.restore()}
  ctx.restore();
  birds(t);
- if(g.clock>L.SUNSET-40){ctx.fillStyle='rgba(220,92,20,'+clamp((g.clock-L.SUNSET+40)/600,0,.2)+')';ctx.fillRect(0,0,W,H)}
+ if(g.clock>L.SUNSET-40){
+  const dusk=clamp((g.clock-L.SUNSET+40)/78,0,1),night=clamp((g.clock-L.SUNSET-15)/112,0,1);
+  ctx.fillStyle='rgba(220,92,20,'+dusk*.19*(1-night)+')';ctx.fillRect(0,0,W,H);
+  if(night){ctx.fillStyle='rgba(19,25,83,'+night*.32+')';ctx.fillRect(0,0,W,H)}
+ }
 }
 function canvasPoint(e,el){
  let r=el.getBoundingClientRect();
@@ -1021,6 +1099,7 @@ function resolveSurprise(choice){
  logDay()
 }
 function action(a,v,btn){
+ if(mode==='departure'){if(a==='departSkip')endDeparture();return}
  if(a==='resume')return pause();
  if(a==='home'){mode='home';paused=false;$('paused').hidden=true;page('home');homeRecords();return}
  if(a==='board')return board();
@@ -1098,6 +1177,7 @@ document.addEventListener('click',e=>{
 });
 $('hint').onclick=()=>{if(mode==='intro')reply();else if(!act)interact()};
 function key(k){
+ if(mode==='departure'){if([' ','Escape','Enter'].includes(k))endDeparture();return}
  if(mode==='home'){if(k==='Enter')begin('daily');return}
  if(mode==='ending'){if(k===' '||k==='Enter'){if($('toBoard'))board();else if($('toDrafts'))rewind();else if(replay)skipDrafts();else if(hush&&hush.t>1)finishRewind()}return}
  if(k==='Escape'){if(act&&!act.rush&&!paused)closeCard();else pause();return}
@@ -1108,7 +1188,7 @@ function key(k){
  if(act&&['group','voice','bangle'].includes(act.id)&&/^[1-5]$/.test(k)){const b=panel.querySelector('[data-action="'+{group:'popup',voice:'noise',bangle:'bangle'}[act.id]+'"][data-v="'+(+k-1)+'"]');if(b&&!b.disabled)action(b.dataset.action,b.dataset.v,b);return}
  if(act?.id==='charge'&&['a','b','c'].includes(k)){const b=[...panel.querySelectorAll('[data-action="wire"]')].find(x=>x.dataset.v===k.toUpperCase());if(b)action('wire',b.dataset.v,b);return}
  if(['1','2','3','4'].includes(k)){openTab(['','chat','notes','map','camera'][+k]);return}
- if(k==='e'){if(act){if(act.id==='chai')action('pour');if(act.id==='meet')action('hit');if(act.id==='group')action('unsend')}else interact();return}
+ if(k==='e'){if(act){if(act.id==='chai')action('pour');else if(act.id==='meet')action('hit');else if(act.id==='group')action('unsend')}else interact();return}
  if(!act&&!g.ride)held.add(k)
 }
 const normal=e=>e.key.length===1?e.key.toLowerCase():e.key;
@@ -1130,17 +1210,17 @@ const endings={
  train:['Jaipur Junction','The train pulled away.','The platform emptied.<br>One person would pick up on the first ring.']
 };
 function finish(result){
- if(mode==='ending')return;
+ if(mode==='ending'||mode==='departure')return;
  g.endDoing=doingNow();
  panel.hidden=true;act=null;if(g.call)hideCall();
  endDay(result)
 }
 function endDay(result){
- g.result=result;g.endDoing=g.endDoing||doingNow();if(result==='won'&&!g.drafts.some(d=>d.trigger==='home'))moment('home','You were walking onto platform 2 for the 7:40.');
+ g.result=result;g.endDoing=g.endDoing||doingNow();if(result==='won'&&!g.drafts.some(d=>d.trigger==='home'))moment('home','You were walking onto platform '+(g.ticket?.pf||1)+' for the 7:40.');
  mode='ending';held.clear();act=null;g.missed=result==='train';replay=null;hush=null;clearTimeout(boardTimer);page('ending');$('ending').className='page';
  const sent=g.battery>=1,won=result==='won';
  g.lastWords=won?'On the train, Ma. ♥':result==='train'?'Ma, I missed it. Can we work out a way home?':'Ma, I can explain.';
- if(sent)g.messages.push({me:true,time:fmt(g.clock),text:g.lastWords});
+ if(sent)g.messages.push({me:true,time:fmt(won?L.TRAIN:g.clock),text:g.lastWords});
  const late=g.unread?g.life-g.since:0;g.silence=Math.max(g.silence,late);
  g.sent=sent;
  // Save the run now, so records count even if the player skips the ending.
@@ -1148,7 +1228,15 @@ function endDay(result){
  g.sc=L.score(r,{won,clock:g.clock,giftRight:g.giftRight,gift:!!g.gift});
  const best=store.get('best')||0;g.newBest=g.sc.total>best;if(g.newBest)store.set('best',g.sc.total);g.best=Math.max(best,g.sc.total);
  if(r.mode==='daily'){const prev=store.get('streak'),today=r.seed;g.streak=won?L.nextStreak(prev,today):prev?.date===today?prev:{date:today,count:0};store.set('streak',g.streak)}
- const [where,title,line]=endings[result];
+ if(won&&g.ticket){
+  // Spare minutes are scored at arrival. The journey home starts at departure time.
+  g.caughtAt=g.clock;g.clock=L.TRAIN;
+  return beginDeparture()
+ }
+ showEndCard()
+}
+function showEndCard(){
+ const [where,title,line]=endings[g.result];
  $('ending').innerHTML='<div class="endbox"><div class="edition">'+icon('train')+where+'</div><h2>'+title+'</h2><p>'+line+'</p><button class="wide" id="toBoard" data-action="board">'+icon('eye')+'Go to Ma’s kitchen</button></div>';
  tone(329,328,1.8,.05);tone(440,435,1.8,.04,.38);tone(510,495,1.4,.028,.82)
 }
@@ -1162,7 +1250,7 @@ function board(){
  clearTimeout(boardTimer);if(!g.boardSeen){g.boardSeen=true;const owner=g;boardTimer=setTimeout(()=>{if(g===owner&&mode==='ending'&&$('toDrafts'))rewind()},Math.min(10000,5200+list.length*1100))}
 }
 function copyResult(btn){
- const text=L.resultText(g.run,{won:g.result==='won',score:g.sc,clock:g.clock,giftRight:g.giftRight});
+ const text=L.resultText(g.run,{won:g.result==='won',score:g.sc,clock:g.caughtAt??g.clock,giftRight:g.giftRight});
  let ok=false;
  try{const t=document.createElement('textarea');t.value=text;t.setAttribute('readonly','');t.style.cssText='position:fixed;opacity:0';document.body.appendChild(t);t.select();ok=document.execCommand('copy');t.remove()}catch{}
  if(!ok)navigator.clipboard?.writeText(text).then(()=>{btn.textContent='Copied. No spoilers inside.'},()=>{});
@@ -1179,7 +1267,7 @@ function rewind(){
  const seen=g.messages.filter(x=>x.me).at(-1)?.time||fmt(g.clock);
  replay={list:[...list,last],i:0,t:0,n:-1,beat:0};
  $('ending').className='page dark';
- $('ending').innerHTML='<div class="maWrap"><div class="edition">Ma’s kitchen &nbsp; · &nbsp; her phone</div><div class="maPhone"><div class="contact"><span class="avatar girl" id="smallGirl"></span><div><h3>Beta</h3><small>last seen today at '+esc(seen)+'</small></div></div><div class="maBody"><div class="dream" id="dream"></div><div class="maThread" id="maThread"><span class="daytag">Today · what she typed and deleted</span></div></div><div class="maCompose"><p id="compose"></p></div></div><button class="quiet skip" data-action="skip">Skip ›</button></div>';
+ $('ending').innerHTML='<div class="maWrap"><div class="edition">Ma’s kitchen &nbsp; · &nbsp; her phone</div><div class="maPhone"><div class="contact"><span class="avatar girl" id="smallGirl"></span><div><h3>Beta</h3><small>last seen today at '+esc(seen)+'</small></div></div><div class="maBody"><div class="dream" id="dream"></div><div class="maThread" id="maThread"><span class="daytag">Today · what she typed and deleted</span></div></div><div class="maCompose"><p id="draftWords"></p></div></div><button class="quiet skip" data-action="skip">Skip ›</button></div>';
  $('smallGirl').style.backgroundImage=bg('girl');
  tone(196,196,3.2,.018);tone(247,246,3.2,.012,.4);startDraft()
 }
@@ -1200,7 +1288,7 @@ function sentRow(d){
 function typeTime(dt){
  if(hush){hush.t+=dt;if(hush.t>=8.6)finishRewind();return}
  if(!replay)return;
- const R=replay,d=R.list[R.i],box=$('compose');if(!d||!box)return;
+ const R=replay,d=R.list[R.i],box=$('draftWords');if(!d||!box)return;
  R.t+=dt;const t=R.t,txt=Array.from(d.words);
  // A faint heartbeat while she waits through a silence.
  if(['silence','dead','missed'].includes(d.trigger)&&t>=R.beat){tone(62,42,.16,.032,0,'triangle');tone(56,38,.14,.022,.17,'triangle');R.beat=t+.9}
@@ -1308,9 +1396,10 @@ function frame(now){
  if(!g.arrived&&g.intro>=4.82){g.arrived=true;moment('arrival');person('Reached?')}
  if(g.intro>g.exitTime+3.05)leaveStation()
  }else{live(dt);if(mode==='city')city()}
- if(mode!=='ending'&&(!g.hudAt||now-g.hudAt>85)){updateHud();g.hudAt=now}
+ if((mode==='city'||mode==='intro')&&(!g.hudAt||now-g.hudAt>85)){updateHud();g.hudAt=now}
  // The ending keeps real time even when frames are slow, so it lasts 30 to 40 seconds.
- }else if(mode==='ending')typeTime(clamp(raw,0,.5))
+ }else if(mode==='departure'){resize();drawDeparture(clamp(raw,0,.15))}
+ else if(mode==='ending')typeTime(clamp(raw,0,.5))
  }
  requestAnimationFrame(frame)
 }
