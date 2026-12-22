@@ -301,6 +301,7 @@ const journal=$('quests'),app=$('app');
 function logDay(){
  if(!g)return;
  journal.innerHTML='<div class="plan">'+goals().map(x=>'<button class="quest '+(x.done?'done':x.locked?'locked':g.aim===x.place?'current':'')+'" data-go="'+x.place+'"><i>'+icon(x.done?'check':x.locked?'lock':x.id==='gift'?'gift':x.id==='train'?'train':'secret')+'</i><span><b>'+x.title+'</b><small>'+esc(x.detail)+'</small></span></button>').join('')+'</div>';
+ if(g.tab==='notes')notebook();
  const seen=g.run.clues.filter(c=>c.visible).length;
  $('seen').innerHTML=icon('eye')+'<span>Ma can see <b>'+seen+'</b> clue'+(seen===1?'':'s')+'</span>';
 }
@@ -310,7 +311,8 @@ function updateHud(){
  $('power').classList.toggle('low',low);$('miniTime').textContent=clock;$('miniPower').textContent=g.life<g.silentUntil?'Silent':power;
  $('worryNum').textContent=w+'%'+(r.hits?' · 1 strike':'');$('meter').firstElementChild.style.width=w+'%';
  $('shade').style.opacity=clamp((w-20)/82,0,.89);
- const face=$('mface');if(face)face.style.backgroundImage=bg(w>=78?'angry':w>=37?'worried':g.goodUntil>g.life?'relieved':'calm');
+ const face=$('mface'),moods={calm:'calm',worried:'worried',suspicious:'worried',angry:'angry',relieved:'relieved'};if(face)face.style.backgroundImage=bg(g.moodUntil>g.life?moods[g.mood]:w>=78?'angry':w>=37?'worried':g.goodUntil>g.life?'relieved':'calm');
+ const st=$('mstatus');if(st)st.textContent=g.thinking?'typing…':g.life<g.papaUntil?'With Papa at the temple':'At home';
  const dot=$('dot');if(dot){dot.style.left=g.x/12.54+'%';dot.style.top=g.y/12.54+'%';const pin=$('goal');pin.style.left=stops[g.aim].x/12.54+'%';pin.style.top=stops[g.aim].y/12.54+'%'}
  const p=near();
  $('placeText').textContent=mode==='intro'?'Jaipur Junction':g.ride?'In the auto':p?.name||(g.y>810?'Station Road':g.x<452?'Old City':g.y<355?'Lake Road':'Pink City');
@@ -333,7 +335,7 @@ function person(text,me=false,photo=null){
 }
 function thread(){
  const th=$('thread');if(!th)return;
- th.innerHTML='<span class="daytag">Today</span>'+g.messages.map(m=>'<div class="bubble '+(m.me?'me':'')+'">'+(m.photo?'<img src="'+asset(m.photo)+'" alt="Photo sent to Mum">':'')+esc(m.text)+'<time>'+m.time+(m.me?' ✓✓':'')+'</time></div>').join('');
+ th.innerHTML='<span class="daytag">Today</span>'+g.messages.map(m=>'<div class="bubble '+(m.me?'me':'')+'">'+(m.photo?'<img src="'+asset(m.photo)+'" alt="Photo sent to Mum">':'')+esc(m.text)+'<time>'+m.time+(m.me?' ✓✓':'')+'</time></div>').join('')+(g.thinking?'<div class="bubble typing">Ma is typing<i>.</i><i>.</i><i>.</i></div>':'');
  th.scrollTop=th.scrollHeight;
  $('quick').textContent=quickText();
  $('instruction').textContent=mode==='intro'&&!g.reached?'Press Space to send':g.life<g.silentUntil?'Phone silenced':g.unread?'Space · Quick reply':'';
@@ -349,7 +351,7 @@ function quickText(){
 function dock(){
  all('[data-tab]').forEach(btn=>{
  btn.classList.toggle('selected',btn.dataset.tab===g.tab);
- btn.classList.toggle('unread',btn.dataset.tab==='chat'&&g.unread>0);
+ btn.classList.toggle('unread',btn.dataset.tab==='chat'&&g.unread>0||btn.dataset.tab==='notes'&&g.nbNew&&g.tab!=='notes');
  btn.classList.toggle('saving',btn.dataset.tab==='save'&&g.saver)
  })
 }
@@ -362,6 +364,8 @@ function openTab(name){
  app.innerHTML='<div class="contact"><span id="mface" class="avatar"></span><div><h3>Mum</h3><small id="mstatus">At home</small></div></div><div id="thread" class="thread" aria-live="polite"></div><div class="reply"><div id="instruction" class="prompt"></div><button id="quick"></button><form id="compose"><input id="draft" aria-label="Type a message to Mum" placeholder="Message Mum…" maxlength="120" autocomplete="off"><button aria-label="Send message">'+icon('send')+'</button></form></div>';
  $('draft').value=g.draft||'';$('draft').oninput=e=>g.draft=e.target.value;
  $('compose').onsubmit=e=>{e.preventDefault();reply()};$('quick').onclick=()=>reply(quickText());thread()
+ }else if(name==='notes'){
+ app.innerHTML='<div class="contact">'+icon('book')+'<div><h3>Ma\'s notebook</h3><small>3 locked boxes on one plan and it is busted</small></div></div><div class="phonePanel notebook" id="notebook"></div>';notebook()
  }else if(name==='map'){
  app.innerHTML='<div class="contact">'+icon('map')+'<h3>Jaipur</h3></div><div class="phonePanel"><div id="miniMap"><img src="'+asset('city')+'" alt="Jaipur map"><i id="dot"></i><i id="goal"></i></div><p>Blue is you. Tap a stop to walk there.</p>'+Object.keys(stops).map(k=>'<button class="choice" data-go="'+k+'"><b>'+(placeDone(k)?'✓':planHere(k)?'★':'›')+'</b>'+stops[k].name+'</button>').join('')+'</div>';
  $('miniMap').onclick=e=>{const [x,y]=canvasPoint(e,$('miniMap'));go(closest({x:x*1254,y:y*1254},Object.values(stops)).id)}
@@ -372,6 +376,34 @@ function openTab(name){
  $('saver').onclick=()=>{g.saver=!g.saver;openTab('save');tone(435,655,.2)}
  }
  updateHud();
+}
+// Ma's notebook: 9 boxes, each unknown, suspected or locked, and every guess names the clue behind it.
+function notebook(){
+ const el=$('notebook');if(!el)return;
+ const r=g.run,seen=g.nbSeen||={},clue=id=>r.clues.find(c=>c.id===id);
+ g.nbNew=false;dock();
+ let html='';
+ for(const s of Object.keys(L.SECRETS)){
+  const busted=r.busted.includes(s),done=r.done.includes(s);
+  html+='<div class="nbRow'+(busted?' busted':'')+'"><h4>'+icon('secret')+L.SECRETS[s].short+(busted?'<em>BUSTED</em>':done?'<em class="ok">done</em>':'')+'</h4><div class="nbBoxes">';
+  for(const k of L.SLOTS){
+   const key=s+'.'+k,b=r.boxes[key],sig=b.state+(b.value||'')+b.ruledOut.length,fresh=seen[key]!==undefined&&seen[key]!==sig;seen[key]=sig;
+   const c=b.clueId&&clue(b.clueId),why=c?'<small>'+b.clueId+' · '+esc(c.source)+'</small>':'';
+   const out=b.ruledOut.length?'<s>'+b.ruledOut.map(L.label).join(', ')+'</s>':'';
+   html+='<div class="box '+b.state+(fresh?' fresh':'')+'"><span>'+k+'</span>'+(b.state==='unknown'?'<b>?</b>':'<b>'+esc(L.label(b.value))+'</b>'+(b.state==='locked'?'<i>LOCKED</i>':'<i>'+b.confidence+'% sure</i>')+why)+out+'</div>'
+  }
+  html+='</div></div>'
+ }
+ const caught=new Set((r.contradictions||[]).flatMap(x=>x.ids));
+ const said=r.claims.slice(-3).reverse();
+ if(said.length)html+='<div class="nbSaid"><h4>What you told her</h4>'+said.map(k=>'<p class="'+(caught.has(k.msg)?'caught':'')+'">“'+esc(k.text)+'”'+(caught.has(k.msg)?' <em>caught</em>':'')+'</p>').join('')+'</div>';
+ el.innerHTML=html
+}
+// One short card so a first-time player knows the goal before the clock starts.
+function mission(){
+ const t=g.run.truth,f=L.FRIENDS[t.meet.who];
+ paused=true;held.clear();$('paused').hidden=false;
+ $('paused').innerHTML='<div class="card mission"><small>'+(g.run.mode==='daily'?'Daily Case · '+g.run.seed:'Free Play')+'</small><h2>Your secret day</h2><ol><li>'+icon('secret')+'<span><b>Do 3 secret plans</b> on the left: meet '+f+', golgappas with a cold, and the sunset.</span></li><li>'+icon('gift')+'<span><b>Buy Ma a gift.</b> She drops hints about what she wants.</span></li><li>'+icon('train')+'<span><b>Catch the 7:40 PM train.</b></span></li><li>'+icon('eye')+'<span><b>Ma is watching.</b> Payments, photos and calls leave clues. 3 locked boxes in her notebook bust a plan. 2 busts, or worry at 100 twice, and you are grounded.</span></li></ol><button class="wide" data-action="resume">Let\'s go</button></div>'
 }
 function flat(){g.tab='off';dock();app.innerHTML='<div class="phonePanel"><h3>Phone flat</h3><p>Mum can’t reach you, and every silent minute counts. Follow the road to the charging point.</p><button class="wide" data-go="charge">Walk to the charger</button></div>';if(mode==='city')aim('charge')}
 function usePower(n){g.battery=Math.max(0,g.battery-n);if(!g.battery&&g.tab!=='off')flat()}
@@ -400,59 +432,108 @@ function reply(text){
  const wait=g.unread?g.life-g.since:0;
  g.silence=Math.max(wait,g.silence);g.lastReply=g.life;g.draft='';$('draft').value='';$('draft').blur();
  // Quick replies help less each time. Typed replies get judged by Mum herself.
- const quick=!typed,relief=quick?Math.round(22*Math.pow(.7,g.run.quick)):14;if(quick)g.run.quick++;
+ const quick=!typed,relief=quick?Math.round(20*Math.pow(.65,g.run.quick)):6;if(quick)g.run.quick++;
  if(content.startsWith('I ate'))g.saidAte=true;
  bump(-(g.unread?relief:relief/3));
- g.unread=0;g.goodUntil=g.life+6;g.reached=true;person(content,true);tone(510,820,.16);usePower(1);g.nextText=Math.max(g.nextText,g.life+13);
+ g.unread=0;g.goodUntil=g.life+6;g.reached=true;person(content,true);tone(510,820,.16);usePower(1);
  if(mode==='intro'){g.exitTime=g.intro+.35;logDay();g.firstReply=content}
- else if(g.messages.length<60&&g.life-g.lastAI>11)requestMum('reply');
+ else think('reply');
 }
 function note(t,kind){
  const draft={time:fmt(g.clock),kind,text:t,unread:g.unread,worry:Math.round(g.run.worry),last:g.messages.filter(m=>m.me).at(-1)?.text||'',lastTime:g.messages.filter(m=>m.me).at(-1)?.time||'',lastFrom:g.messages.filter(m=>!m.me).at(-1)?.text||'',at:g.life};
  g.memories.push(draft);return draft
 }
-const fallbacks=[
- 'How is Jaipur, beta?', 'Is it very hot there?', 'Send me one picture when you can?', 'Who all are you with?', 'Have you checked your battery?', 'Remember, no street food. You have a cold.', 'Where are you right now exactly?', 'I’m keeping the light on.'
-];
-function ping(){
- const timeout=g.unread&&g.life-g.since>27;
- const line=timeout?['One dot is enough, beta.','Call when you can?','Just checking. You okay?'][g.pings%3]:g.pending||fallbacks[g.pings%fallbacks.length];
- g.pending='';person(line);g.pings++;g.nextText=g.life+22+Math.random()*8;
- if(timeout)note('I keep checking the clock. Did the station swallow you up?','maze')
-}
 // A clue Mum can now see. The notebook and her brain pick it up from here.
 function seen(c){
- toast('👁 Ma can see this now: '+c.source);logDay();
- tone(260,190,.25,.04,0,'triangle')
+ toast('👁 Ma can see this now: '+c.source);g.nbNew=true;logDay();dock();
+ tone(260,190,.25,.04,0,'triangle');
+ if(g.life-g.lastThink>5)think('clue');else g.again='clue'
 }
 function leave(spec){const c=L.addClue(g.run,{...spec,at:g.clock});seen(c);return c}
-async function requestMum(event,memo){
- if(!g.online||g.calls>=8||(g.calls>=4&&!memo)||location.protocol==='file:')return;
- const owner=g;g.calls++;g.lastAI=g.life;const index=g.calls;
- const payload={event,missed:[],shared:g.shared,choices:[...g.done],photos:[],worry:Math.round(g.run.worry),silentFor:Math.floor(g.unread?g.life-g.since:g.silence),battery:Math.ceil(g.battery),gift:g.gift?L.GIFTS[g.gift]:'',replies:g.messages.slice(-9).map(m=>[m.me?'daughter':'mum',m.text])};
- try{
- const r=await fetch('./api/mum',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(9800)});
- if(g!==owner)return;if(!r.ok){if([404,503].includes(r.status))g.online=false;throw Error('Offline')}
- const data=await r.json();if(g!==owner||!data.message||!data.draft||!['maze','pigeon','autos','wrongtrain'].includes(data.dream))throw Error('Story shape');
- g.ai=true;g.provider=data.provider==='gemini'?'Gemini':'AI gateway';g.offline=false;
- if(index>=g.lastResponse){
- g.lastResponse=index;g.pending=data.message;
- if(!g.unread&&mode==='city')g.nextText=Math.min(g.nextText,g.life+(event==='arrival'?3:1.75))
+// Runs fn after ms of real time, waiting out any pause, and only if the same run is still going.
+function later(fn,ms){const owner=g;setTimeout(function tick(){if(g!==owner||mode!=='city')return;if(paused)return setTimeout(tick,400);fn()},ms)}
+// Mum's brain. The AI sees only Mum's view; the local rules take over when it is slow, offline or out of calls.
+const AI_LIMIT=14;
+async function think(event){
+ if(!g||mode!=='city')return;
+ if(g.thinking||g.life<g.papaUntil){if(g.life>=g.papaUntil)g.again=g.again||event;return}
+ // An unanswered message from her always makes this a reply, so its claims are read.
+ event=g.messages.at(-1)?.me?'reply':event==='reply'?'idle':event;
+ const owner=g;g.thinking=true;g.lastThink=g.life;g.nextThink=g.life+24+Math.random()*6;thread();
+ const view=L.mumView(g.run,{event,clock:g.clock,chat:g.messages,memory:g.memory||''}),started=performance.now();
+ let out=null,source='local';
+ if(location.protocol!=='file:'&&g.online&&g.calls<AI_LIMIT&&(event!=='idle'||g.calls<10)){
+  g.calls++;
+  try{
+   const r=await fetch('./api/mum',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({view}),signal:AbortSignal.timeout(9000)});
+   if(r.ok){const data=await r.json(),v=L.validateMum(view,data);if(v.ok){out=v.out;source=data.provider||'ai';g.ai=true;g.provider=source;g.fails=0}}
+   else if([404,503].includes(r.status))g.online=false;
+  }catch{}
+  if(!out&&++g.fails>=2)g.online=false;
  }
- if(memo){memo.text=data.draft;memo.kind=data.dream;memo.generated=true}
- }catch{if(g===owner&&index>=g.lastResponse)g.offline=true}
- finally{if(g===owner&&paused&&$('aiStatus'))$('aiStatus').textContent=aiStatus()}
+ if(g!==owner)return;
+ if(!out)out=L.localMum(view);
+ const pause=Math.max(0,(source==='local'?900+Math.random()*900:250)-(performance.now()-started));
+ later(()=>{
+  g.thinking=false;applyMum(out,view);thread();
+  if(g.again){const e=g.again;g.again=null;later(()=>think(e),2500)}
+ },pause);
+ setTimeout(()=>{if(g===owner&&mode!=='city')g.thinking=false},pause+50)
+}
+function isLie(c){
+ if(c.slot==='where'&&c.value){const p=closest(g,Object.values(stops));return dist(g,p)>75||p.id!==c.value}
+ if(c.denies&&c.secret==='meet')return !!(g.friend&&g.life<g.friend.until);
+ if(c.denies&&c.secret)return c.secret==='sunset'||g.run.done.includes(c.secret);
+ return false
+}
+const boxName=key=>{const [s,k]=key.split('.');return L.SECRETS[s].short+' · '+k};
+function applyMum(out,view){
+ const r=g.run,mine=g.messages.filter(m=>m.me).at(-1);
+ if(view.event==='reply'&&mine){
+  // Typed lies become claims in her notebook. Specific, safe truths calm her most.
+  for(const c of out.claims){
+   const k={id:'k'+(++r.n.k),msg:mine.id,...c,at:g.clock,time:fmt(g.clock)};k.lie=isLie(k);r.claims.push(k);
+   if(k.lie&&!g.lieText)g.lieText=mine.text.slice(0,90)
+  }
+  const truth=out.claims.some(c=>c.value||c.denies)&&out.claims.every(c=>!isLie(c));
+  bump(5-out.comfort*.22-(truth?8:0));
+  if(out.claims.length)g.nbNew=true
+ }
+ const wrongs=[];
+ for(const t of out.theories){
+  const res=L.judge(r,t);if(res.result==='rejected')continue;g.nbNew=true;
+  if(res.result==='locked'){toast('🔒 Ma locked a box: '+boxName(res.key));tone(180,90,.5,.06,0,'sawtooth');if(res.busted)later(()=>toast('Busted! Ma has worked out '+L.SECRETS[res.busted].short.toLowerCase()+'.'),1500)}
+  if(res.result==='wrong')wrongs.push({...t,card:res.card})
+ }
+ if(out.contradiction){(r.contradictions||=[]).push({...out.contradiction,time:fmt(g.clock)});g.nbNew=true;bump(12)}
+ if(r.over)return finish(r.over);
+ let move=out.move;
+ if(L.MAJOR.includes(move)&&(g.life-g.lastMajor<20||g.call||act?.rush))move='text';
+ if(L.MAJOR.includes(move))g.lastMajor=g.life;
+ person(out.message);g.mood=out.mood;g.moodUntil=g.life+12;
+ if(move==='hint')later(giveHint,1300);
+ if(move==='askPhoto'){g.wantPhoto=g.life+30;toast('Ma wants a photo. Send one from the camera.')}
+ if(move==='call')later(()=>phoneCall(false),900);
+ if(move==='liveLocation')later(askLocation,900);
+ wrongs.forEach((w,i)=>later(()=>{person('Okay okay, not '+L.label(w.value)+'. Sorry beta, I panicked.');g.unread=Math.max(0,g.unread-1);dock();toast('Ma guessed wrong! Worry -10. You earned a '+L.CARDS[w.card]+' card.');happy();logDay()},1600+i*1400));
+ const memo=note(out.draft,out.dream);memo.generated=true;
+ logDay();dock()
+}
+// Ma's secret wish. Three indirect hints arrive inside her nagging over the day.
+function giveHint(){
+ const r=g.run,next=L.HINTS[r.gift].find(h=>!r.hintsGiven.includes(h));
+ if(!next)return;r.hintsGiven.push(next);person(next);g.nextHint=g.life+55
 }
 function aiStatus(){
- if(location.protocol==='file:'||!g.online)return 'Offline story';
- if(g.offline)return 'Offline story · AI unavailable';
- return g.ai?'Live AI connected · '+g.provider:g.calls?'Waiting for AI':'AI starts after your first reply'
+ if(location.protocol==='file:')return 'Offline story · Local Mum';
+ if(!g.online)return 'Local Mum · AI unavailable';
+ return g.ai?'Live AI · '+g.provider+' · '+g.calls+' of '+AI_LIMIT+' calls':'Local Mum until the AI answers'
 }
 function begin(kind){
  kind=kind||g?.run?.mode||'daily';
  audio();paused=false;act=null;mode='intro';page('play');$('paused').hidden=true;$('activity').hidden=true;$('call').hidden=true;$('toast').textContent='';
  const run=L.newRun(kind==='daily'?L.istDate():L.freeSeed(),kind);
- g={run,deck:L.shuffle(['scooter','charge'],Math.random),until:strideUntilNext(),rest:0,intro:0,life:0,clock:L.START,cash:300,battery:48,reached:false,exitTime:Infinity,since:0,unread:0,pings:0,nextText:20,lastReply:-20,lastAI:-30,online:true,calls:0,lastResponse:0,ai:false,silence:0,silentUntil:-1,
+ g={run,deck:L.shuffle(['scooter','charge'],Math.random),until:strideUntilNext(),rest:0,intro:0,life:0,clock:L.START,cash:300,battery:48,reached:false,exitTime:Infinity,since:0,unread:0,lastReply:-20,online:true,calls:0,fails:0,ai:false,thinking:false,again:null,lastThink:-99,nextThink:Infinity,lastMajor:-99,papaUntil:-1,nextHint:70,mood:'calm',moodUntil:0,memory:'',lieText:'',silence:0,silentUntil:-1,
  x:269,y:917,dir:'down',stride:0,path:[],walk:false,ride:false,aim:'station',guide:[],clicks:[],draft:'',messages:[],memories:[],done:new Set(),gift:'',saver:false,tab:'chat',goodUntil:-1,arrived:false,friend:null,call:null,shared:null,ate:false};
  logDay();openTab('chat');resize();beat=0;last=performance.now();
  tone(374,360,1.3,.045);tone(458,448,1.28,.035);
@@ -460,9 +541,9 @@ function begin(kind){
 }
 $('start').onclick=()=>begin('daily');
 function leaveStation(){
- mode='city';aim(nextGoal());logDay();g.nextText=g.life+10;g.lastGuide=null;
+ mode='city';aim(nextGoal());logDay();g.nextThink=g.life+8;g.lastGuide=null;
  note('I nearly got on that train with you. Did you see me wave?','maze');
- requestMum('arrival',g.memories[0]);toast('Your secret plan is on the left. Walk with WASD or tap a place.');
+ mission();toast('Your secret plan is on the left. Walk with WASD or tap a place.');
 }
 function pause(){
  if(!['city','intro'].includes(mode))return;
@@ -570,9 +651,9 @@ function sendPhoto(){
  const {details,cropped,img}=act,n=cropped.size,kept=details.filter((d,i)=>!cropped.has(i));
  closeCard();openTab('chat');person(n>=2?'Look, Ma! (Zoomed in, sorry)':'Look, Ma!',true,img);
  bump(-(n>=details.length?6:24-6*n));g.unread=0;g.lastReply=g.life;g.goodUntil=g.life+7;g.shared=img;usePower(1);dock();
- if(g.wantPhoto){g.wantPhoto=false;bump(-8)}
+ if(g.wantPhoto){g.wantPhoto=0;bump(-8)}
  kept.forEach((d,i)=>setTimeout(()=>{if(g&&mode==='city')leave({source:'Photo',text:d.text,supports:d.supports})},900+i*1300));
- requestMum('shared',note('I zoomed in on your photo, hoping to see you in a reflection.','pigeon'));tone(435,855,.2)
+ note('I zoomed in on your photo, hoping to see you in a reflection.','pigeon');tone(435,855,.2);later(()=>think('photo'),2600)
 }
 function lastTrain(){
  if(!L.canBoard(g.run)){const left=goals().filter(x=>!x.done&&x.id!=='train').map(x=>x.title);toast('Not yet. Still to do: '+left.join(', ')+'.');return}
@@ -594,22 +675,47 @@ function openGame(id){
  act.safe=side==='left'?'right':'left';tone(275,308,.27,.09)
  }
 }
-// The urgent call, the first time worry hits 100. Answer within 8 seconds or Ma calls Papa.
+// Phone overlays: the urgent call (first time worry hits 100), Ma's ordinary call, and "send live location NOW".
+function overlay(kind,secs,html){
+ g.call={kind,left:secs,limit:secs};const box=$('call');box.hidden=false;
+ box.innerHTML='<div class="ring '+kind+'">'+html+'<em id="callLeft">'+secs+'</em></div>';buzz()
+}
 function urgentCall(){
- if(g.call)return;
- g.call={left:8};const box=$('call');box.hidden=false;
- box.innerHTML='<div class="ring"><span class="avatar" style="background-image:'+bg('angry').replaceAll('"',"'")+'"></span><small>Urgent call</small><b>Ma calling…</b><em id="callLeft">8</em><p>Answer and she calms down to 55. Ignore it and she calls Papa.</p><div class="flex"><button class="answer" data-action="answer">'+icon('phone')+'Answer</button><button data-action="decline">Decline</button></div></div>';
- buzz();
+ if(g.call)hideCall();
+ overlay('urgent',8,'<span class="avatar" style="background-image:'+bg('angry').replaceAll('"',"'")+'"></span><small>Urgent call</small><b>Ma calling…</b><p>Answer and she calms down to 55. Ignore it and she calls Papa.</p><div class="flex"><button class="answer" data-action="answer">'+icon('phone')+'Answer</button><button data-action="decline">Decline</button></div>')
+}
+function phoneCall(){
+ if(g.call||mode!=='city')return;
+ overlay('normal',8,'<span class="avatar" style="background-image:'+bg('worried').replaceAll('"',"'")+'"></span><small>Incoming call</small><b>Ma calling…</b><p>Answering calms her, but she will hear what is around you.</p><div class="flex"><button class="answer" data-action="answer">'+icon('phone')+'Answer</button><button data-action="decline">Decline</button></div>')
+}
+function askLocation(){
+ if(g.call||mode!=='city')return;
+ overlay('location',10,'<span class="avatar" style="background-image:'+bg('angry').replaceAll('"',"'")+'"></span><small>Ma</small><b>Send live location NOW</b><p>Share it and she relaxes, but she sees exactly where you are. Stall and she worries more.</p><div class="flex"><button class="answer" data-action="share">'+icon('pin')+'Share</button><button data-action="stall">"Network is weak"</button></div>')
 }
 function hideCall(){g.call=null;$('call').hidden=true}
-function answer(){
- if(!g.call)return;hideCall();L.answerCall(g.run);
+function noiseClue(){
  const p=near();
- openTab('chat');person('(Call, 0:42) Theek hai. I just needed to hear your voice. Go, but text me.');g.unread=0;dock();
- if(p)setTimeout(()=>{if(g&&mode==='city')leave({source:'Call noise',text:'On the call Ma heard '+noises[p.id]+' behind you.',supports:L.whereSupports(p.id)})},1200);
- toast('Ma calmed down. Worry is back to 55.');tone(520,700,.3)
+ if(p)later(()=>leave({source:'Call noise',text:'On the call Ma heard '+noises[p.id]+' behind you.',supports:L.whereSupports(p.id)}),1200)
 }
-function decline(){if(!g.call)return;hideCall();L.missCall(g.run);finish('worry')}
+function answer(){
+ if(!g.call)return;const kind=g.call.kind;hideCall();
+ openTab('chat');
+ if(kind==='urgent'){L.answerCall(g.run);person('(Call, 0:42) Theek hai. I just needed to hear your voice. Go, but text me.');toast('Ma calmed down. Worry is back to 55.')}
+ else{bump(-14);person('(Call, 0:25) Accha, okay. I heard you. Now I can make dinner.')}
+ g.unread=0;dock();noiseClue();tone(520,700,.3)
+}
+function decline(){
+ if(!g.call)return;const kind=g.call.kind;hideCall();
+ if(kind==='urgent'){L.missCall(g.run);return finish('worry')}
+ if(kind==='location'){bump(12);person('Weak network? Since when does Jaipur have weak network? Hmm.');return}
+ bump(10);person('You cut my call? Okay. Okay.')
+}
+function shareLocation(){
+ if(!g.call)return;hideCall();
+ const p=closest(g,Object.values(stops)),close=dist(g,p)<110;
+ person('📍 Live location shared',true);bump(-20);g.unread=0;usePower(1);
+ later(()=>leave({source:'Live location',text:'Your live location shows you '+(close?'near '+p.name:'on a Jaipur street')+'.',supports:close?L.whereSupports(p.id):[]}),900)
+}
 function action(a,v,btn){
  if(a==='resume')return pause();
  if(a==='home'){mode='home';paused=false;$('paused').hidden=true;page('home');return}
@@ -619,7 +725,8 @@ function action(a,v,btn){
  if(a==='continue'){replay.t=12;return}
  if(paused||mode!=='city')return;
  if(a==='answer')return answer();
- if(a==='decline')return decline();
+ if(a==='decline'||a==='stall')return decline();
+ if(a==='share')return shareLocation();
  if(g.ride)return;
  if(a==='close')return act?.rush?pause():closeCard();
  if(a==='snap'&&!act)return photoGame(null);
@@ -759,15 +866,18 @@ function finishRewind(){
 function live(dt){
  g.life+=dt;g.clock+=dt*CLOCK_RATE;
  if(L.checkTrain(g.run,g.clock)){g.clock=L.TRAIN;finish('train');return}
+ const papa=g.life<g.papaUntil;
  if(g.battery>0){
  usePower((g.saver?.044:.09)*dt);
- if(g.life>=g.nextText&&g.battery&&!g.call)ping()
+ if(!papa&&!g.thinking&&!g.call&&g.life>=g.nextThink)think('idle');
+ if(!papa&&g.life>=g.nextHint&&g.run.hintsGiven.length<3&&!g.thinking)giveHint();
  }
- if(g.unread||g.battery===0||g.life<g.silentUntil)bump(dt*(g.battery===0?1.6:.9+Math.min(g.unread,4)*.22));
+ if(g.wantPhoto&&g.life>g.wantPhoto){g.wantPhoto=0;bump(10);person('No photo? Hmm. Noted.')}
+ if(!papa&&(g.unread||g.battery===0||g.life<g.silentUntil))bump(dt*(g.battery===0?1.6:.9+Math.min(g.unread,4)*.22));
  if(mode!=='city')return;
  if(g.call){
   g.call.left-=dt;const n=$('callLeft');if(n)n.textContent=Math.ceil(g.call.left);
-  if(Math.floor(g.call.left*2)!==g.call.tick){g.call.tick=Math.floor(g.call.left*2);tone(880,870,.18,.05);tone(660,650,.18,.04,.2)}
+  if(Math.floor(g.call.left*2)!==g.call.tick){g.call.tick=Math.floor(g.call.left*2);if(g.call.kind!=='location'){tone(880,870,.18,.05);tone(660,650,.18,.04,.2)}}
   if(g.call.left<=0)return decline()
  }
  if(g.run.worry>29&&g.life>=beat){
