@@ -337,7 +337,7 @@ const VARY={'You cut my call? Okay. Okay.':['Cut my call again? Fine.','Again yo
  'I told you already, beta! Think a little.':['I already told you, beta.','Think a little, beta. I told you.']};
 function person(text,me=false,photo=null){
  if(!me&&mode!=='ending'){const t=unrepeat(text,null,VARY[text]||[]);if(!t)return;text=t}
- g.messages.push({id:'m'+(g.messages.length+1),text,me,photo,time:fmt(g.clock),at:g.life,doing:me||mode==='ending'?'':doingNow()});
+ g.messages.push({id:'m'+(g.messages.length+1),text,me,photo,time:fmt(g.clock),clock:g.clock,at:g.life,doing:me||mode==='ending'?'':doingNow()});
  if(!me){if(!g.unread)g.since=g.life;g.unread++;buzz()}
  if(g.tab==='chat')thread();dock();
 }
@@ -400,19 +400,26 @@ function figured(max=4){
   if(!e.clueId||!['locked','wrong','suspected'].includes(e.result))continue;
   const id=e.key+'>'+e.value;if(seen.has(id)||(e.result==='suspected'&&seen.has(e.key)))continue;seen.add(id);seen.add(e.key);
   const c=clue(e.clueId);if(!c)continue;
-  const right=r.truth[e.key.split('.')[0]][e.key.split('.')[1]]===e.value,th=idea(e.key,e.value);
-  out.push({at:c.at,rank:e.result==='locked'?0:e.result==='wrong'?2:3,ok:e.result==='locked'||e.result==='suspected'&&right,
-   text:plainClue(c)+' '+(e.result==='locked'?'She knew '+th+'.':e.result==='wrong'?'She thought '+th+'. She was wrong.':'She began to wonder if '+th+'.')})
+  const right=r.truth[e.key.split('.')[0]][e.key.split('.')[1]]===e.value,ok=e.result==='locked'||e.result==='suspected'&&right;
+  const same=out.find(o=>o.clue===c.id&&o.kind===e.result&&o.ok===ok);
+  if(same){same.ideas.push(idea(e.key,e.value));continue}
+  out.push({clue:c.id,kind:e.result,ideas:[idea(e.key,e.value)],at:c.at,rank:e.result==='locked'?0:e.result==='wrong'?2:3,ok})
  }
+ for(const o of out){const th=o.ideas.join(', and that ');o.text=plainClue(clue(o.clue))+' '+(o.kind==='locked'?'She knew '+th+'.':o.kind==='wrong'?'She thought '+th+'. She was wrong.':'She began to wonder if '+th+'.')}
  const said=new Set();
  for(const x of r.contradictions||[]){
   const m=x.ids.find(i=>i[0]==='m'),c=clue(x.ids.find(i=>i[0]==='c')),msg=g.messages.find(y=>y.id===m);
-  if(!c||!msg||said.has(m))continue;said.add(m);
-  const lie=r.claims.some(k=>k.msg===m&&k.lie);
-  out.push({at:c.at,rank:1,ok:lie,text:'You said \u201c'+msg.text.slice(0,70)+(msg.text.length>70?'\u2026':'')+'\u201d. But '+plainClue(c).replace(/^[A-Z]/,a=>a.toLowerCase())+' '+(lie?'She knew you were lying.':'She thought you were lying, but you were not.')})
+  if(!c||!msg||said.has(m))continue;
+  // Clues are always true, so a clash with a recent clue is a lie unless the words she used were read and found true.
+  const when=msg.clock??toMin(msg.time),claims=r.claims.filter(k=>k.msg===m),denies=L.extractClaims(msg.text).some(k=>k.denies);
+  if(when-c.at>30&&!denies)continue;said.add(m);
+  const lie=claims.length?claims.some(k=>k.lie):true;
+  const q=msg.text.length>70?msg.text.slice(0,70)+'\u2026':msg.text;
+  out.push({at:when,rank:1,ok:lie,text:'You said \u201c'+q+'\u201d'+(/[.!?\u2026]$/.test(q)?'':'.')+' But '+plainClue(c).replace(/^(You|Your|A|An|On|Background)\b/,a=>a.toLowerCase())+' '+(lie?'She knew you were lying.':'She thought you were lying, but you were not.')})
  }
- return out.sort((a,b)=>a.rank-b.rank).slice(0,max).sort((a,b)=>a.at-b.at)
+ return out.filter((e,i)=>out.findIndex(x=>x.text===e.text)===i).sort((a,b)=>a.rank-b.rank).slice(0,max).sort((a,b)=>a.at-b.at)
 }
+function toMin(t){const m=/(\d+):(\d+)\s*(AM|PM)/.exec(t||'');return m?(+m[1]%12+(m[3]==='PM'?12:0))*60+ +m[2]:0}
 function workedOut(){const r=g.run;return Object.keys(L.SECRETS).filter(s=>L.SLOTS.some(k=>r.boxes[s+'.'+k].state==='locked')).length}
 function notebook(){
  const el=$('notebook');if(!el)return;
@@ -662,6 +669,10 @@ function applyMum(out,view,meta={}){
   if(res.result==='locked'){toast('🔒 Ma locked a box: '+boxName(res.key));tone(180,90,.5,.06,0,'sawtooth');if(res.busted)later(()=>toast('Busted! Ma has worked out '+L.SECRETS[res.busted].short.toLowerCase()+'.'),1500)}
   if(res.result==='wrong')wrongs.push({...t,card:res.card})
  }
+ // An old clue cannot prove where she is now: unless the message denies a secret, a clue
+ // from more than 30 minutes before the message does not make it a lie.
+ if(out.contradiction){const ids=out.contradiction.ids,m=g.messages.find(x=>x.id===ids.find(i=>i[0]==='m')),c=r.clues.find(x=>x.id===ids.find(i=>i[0]==='c'));
+  if(m&&c&&m.clock-c.at>30&&!L.extractClaims(m.text).some(k=>k.denies))out.contradiction=null}
  if(out.contradiction){
   // The same pair never counts twice, and a fresh lie against a clue already used costs less.
   const list=r.contradictions||=[],ids=out.contradiction.ids,key=[...ids].sort().join('+');
